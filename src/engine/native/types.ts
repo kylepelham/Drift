@@ -2887,7 +2887,7 @@ export interface components {
             scopes?: string[];
         };
         /** @enum {string} */
-        OAuthMode: "max" | "console" | "chatgpt" | "supergrok";
+        OAuthMode: "max" | "console" | "chatgpt" | "supergrok" | "antigravity";
         OAuthStartBody: {
             mode: components["schemas"]["OAuthMode"];
         };

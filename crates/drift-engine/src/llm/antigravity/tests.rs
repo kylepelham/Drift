@@ -1,0 +1,479 @@
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{HeaderMap, Uri};
+use axum::response::Response;
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+
+use super::models::{Inventory, offered};
+use super::wire::{envelope, refused, schema, stream_at};
+use super::*;
+use crate::llm::catalog::Catalog;
+use crate::llm::tests::request;
+use crate::llm::{Chunk, Error, Request, ToolSpec};
+
+/// What one request to the fake carried.
+#[derive(Clone)]
+struct Seen {
+    path: String,
+    headers: HeaderMap,
+    body: String,
+}
+
+#[derive(Default)]
+struct Fake {
+    seen: Mutex<Vec<Seen>>,
+    /// Each path's answer.
+    replies: Mutex<Vec<(&'static str, u16, String)>>,
+}
+
+impl Fake {
+    fn seen(&self, path: &str) -> Seen {
+        let seen = self.seen.lock().unwrap();
+        seen.iter().find(|seen| seen.path == path).cloned().unwrap()
+    }
+}
+
+async fn answer(State(fake): State<Arc<Fake>>, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
+    let path = uri.path().to_string();
+    fake.seen.lock().unwrap().push(Seen {
+        path: path.clone(),
+        headers,
+        body: String::from_utf8_lossy(&body).into_owned(),
+    });
+
+    let replies = fake.replies.lock().unwrap();
+    let (_, status, text) = replies
+        .iter()
+        .find(|(at, ..)| *at == path)
+        .cloned()
+        .unwrap_or(("", 404, String::new()));
+    Response::builder().status(status).body(Body::from(text)).unwrap()
+}
+
+async fn fake(replies: Vec<(&'static str, u16, String)>) -> (Arc<Fake>, String) {
+    let fake = Arc::new(Fake {
+        replies: Mutex::new(replies),
+        ..Fake::default()
+    });
+    let router = Router::new().fallback(answer).with_state(fake.clone());
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .await
+        .unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    (fake, url)
+}
+
+fn endpoints(base: &str) -> Endpoints {
+    Endpoints {
+        token: format!("{base}/token"),
+        userinfo: format!("{base}/userinfo"),
+        cloudcode: base.into(),
+    }
+}
+
+fn signed_in(project: Option<&str>) -> Credential {
+    Credential::OAuth {
+        access: "access".into(),
+        refresh: "refresh".into(),
+        expires_at: crate::id::now_ms() + 3_600_000,
+        account: project.map(str::to_string),
+    }
+}
+
+#[test]
+fn the_authorize_url_asks_for_offline_consent_with_pkce_and_the_callback_port() {
+    let started = start();
+    let url = &started.url;
+
+    assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?"));
+    for part in [
+        "client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com",
+        "redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth-callback",
+        "code_challenge_method=S256",
+        "access_type=offline",
+        "prompt=consent",
+        "auth%2Fcclog",
+        "auth%2Fexperimentsandconfigs",
+    ] {
+        assert!(url.contains(part), "{part} missing from {url}");
+    }
+    assert!(url.contains(&format!("state={}", started.state)));
+}
+
+#[tokio::test]
+async fn signing_in_finds_the_email_and_sets_up_a_project_for_the_default_tier() {
+    let (fake, base) = fake(vec![
+        (
+            "/token",
+            200,
+            json!({ "access_token": "a1", "refresh_token": "r1", "expires_in": 3599 }).to_string(),
+        ),
+        ("/userinfo", 200, json!({ "email": "kyle@example.com" }).to_string()),
+        (
+            "/v1internal:loadCodeAssist",
+            200,
+            json!({ "allowedTiers": [{ "id": "free-tier" }, { "id": "standard-tier", "isDefault": true }] })
+                .to_string(),
+        ),
+        (
+            "/v1internal:onboardUser",
+            200,
+            json!({ "done": true, "response": { "cloudaicompanionProject": { "id": "proj-7" } } }).to_string(),
+        ),
+    ])
+    .await;
+
+    let (credential, profile) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", "verifier")
+        .await
+        .unwrap();
+
+    let Credential::OAuth {
+        access,
+        refresh,
+        account,
+        ..
+    } = credential
+    else {
+        panic!("not a sign-in");
+    };
+    assert_eq!((access.as_str(), refresh.as_str()), ("a1", "r1"));
+    assert_eq!(account.as_deref(), Some("proj-7"));
+    assert_eq!(profile.email.as_deref(), Some("kyle@example.com"));
+    assert_eq!(profile.identity, profile.email);
+
+    let token = fake.seen("/token").body;
+    for part in [
+        "grant_type=authorization_code",
+        "code_verifier=verifier",
+        "client_secret=GOCSPX-",
+    ] {
+        assert!(token.contains(part), "{part} missing from {token}");
+    }
+    let onboard: Value = serde_json::from_str(&fake.seen("/v1internal:onboardUser").body).unwrap();
+    assert_eq!(onboard["tier_id"], "standard-tier");
+    assert_eq!(onboard["metadata"]["ide_type"], "ANTIGRAVITY");
+    let loaded = fake.seen("/v1internal:loadCodeAssist");
+    assert_eq!(loaded.headers["authorization"], "Bearer a1");
+    assert!(
+        loaded.headers["user-agent"]
+            .to_str()
+            .unwrap()
+            .starts_with("antigravity/hub/")
+    );
+}
+
+#[tokio::test]
+async fn a_project_the_account_already_has_is_used_without_onboarding() {
+    let (fake, base) = fake(vec![
+        (
+            "/token",
+            200,
+            json!({ "access_token": "a1", "refresh_token": "r1" }).to_string(),
+        ),
+        (
+            "/v1internal:loadCodeAssist",
+            200,
+            json!({ "cloudaicompanionProject": "proj-1" }).to_string(),
+        ),
+    ])
+    .await;
+
+    let (credential, _) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", "verifier")
+        .await
+        .unwrap();
+
+    assert!(matches!(credential, Credential::OAuth { account: Some(project), .. } if project == "proj-1"));
+    assert!(
+        fake.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|seen| seen.path != "/v1internal:onboardUser")
+    );
+}
+
+#[tokio::test]
+async fn a_refresh_keeps_the_project_and_the_refresh_token_google_did_not_replace() {
+    let (_fake, base) = fake(vec![("/token", 200, json!({ "access_token": "a2" }).to_string())]).await;
+
+    let fresh = refresh_at(&reqwest::Client::new(), &endpoints(&base), "r1", Some("proj-1"))
+        .await
+        .unwrap();
+
+    let Credential::OAuth {
+        access,
+        refresh,
+        account,
+        ..
+    } = fresh
+    else {
+        panic!("not a sign-in");
+    };
+    assert_eq!(access, "a2");
+    assert_eq!(refresh, "r1");
+    assert_eq!(account.as_deref(), Some("proj-1"));
+}
+
+fn tool_request(model: &str) -> Request {
+    Request {
+        model: model.into(),
+        cache_key: Some("tree-1".into()),
+        tools: vec![ToolSpec {
+            name: "read".into(),
+            description: "Reads a file".into(),
+            input_schema: json!({
+                "type": "object",
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "additionalProperties": false,
+                "properties": {
+                    "path": { "type": "string", "default": "x" },
+                    "default": { "type": ["integer", "null"] },
+                    "mode": { "enum": ["a", 1] },
+                    "lines": { "type": "array" },
+                },
+                "required": ["path", "missing"],
+            }),
+        }],
+        ..request()
+    }
+}
+
+#[test]
+fn the_envelope_names_the_backend_model_and_carries_the_gemini_body() {
+    let sent = envelope(&tool_request("antigravity-gemini-3-pro-high"), "proj-1");
+
+    assert_eq!(sent["project"], "proj-1");
+    assert_eq!(sent["model"], "gemini-3-pro-high");
+    assert_eq!(sent["requestType"], "agent");
+    assert_eq!(sent["userAgent"], "antigravity");
+    assert!(sent["requestId"].as_str().unwrap().starts_with("agent-"));
+    let inner = &sent["request"];
+    assert_eq!(inner["sessionId"], "tree-1");
+    assert_eq!(inner["systemInstruction"]["role"], "user");
+    let system = inner["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(system.starts_with("You are Antigravity") && system.ends_with("\n\nsys"));
+    assert_eq!(
+        inner["generationConfig"]["thinkingConfig"],
+        json!({ "includeThoughts": true, "thinkingLevel": "high" })
+    );
+    let declaration = &inner["tools"][0]["functionDeclarations"][0];
+    assert!(declaration.get("parametersJsonSchema").is_none());
+    assert_eq!(declaration["parameters"]["type"], "OBJECT");
+}
+
+#[test]
+fn a_model_without_a_tier_or_before_gemini_3_names_no_level() {
+    for model in ["antigravity-gemini-3-flash", "antigravity-gemini-2.5-pro-high"] {
+        let sent = envelope(
+            &Request {
+                show_thinking: true,
+                ..tool_request(model)
+            },
+            "p",
+        );
+        assert_eq!(
+            sent["request"]["generationConfig"]["thinkingConfig"],
+            json!({ "includeThoughts": true }),
+            "{model}"
+        );
+    }
+}
+
+#[test]
+fn schemas_lose_what_cloud_code_rejects_and_keep_parameter_names() {
+    let cleaned = schema(&tool_request("m").tools[0].input_schema);
+
+    assert_eq!(
+        cleaned,
+        json!({
+            "type": "OBJECT",
+            "properties": {
+                "path": { "type": "STRING" },
+                "default": { "type": "INTEGER", "nullable": true },
+                "mode": { "type": "STRING", "enum": ["a", "1"] },
+                "lines": { "type": "ARRAY", "items": { "type": "STRING" } },
+            },
+            "required": ["path"],
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_stream_is_read_from_inside_its_response_wrapper() {
+    let events = [
+        json!({ "response": { "candidates": [{ "content": { "parts": [{ "text": "hel" }] } }] } }),
+        json!({ "response": { "candidates": [{ "content": { "parts": [{ "text": "lo" }] }, "finishReason": "STOP" }] } }),
+    ];
+    let sse = events
+        .iter()
+        .fold(String::new(), |sse, event| sse + &format!("data: {event}\n\n"));
+    let (fake, base) = fake(vec![("/v1internal:streamGenerateContent", 200, sse)]).await;
+
+    let chunks: Vec<Chunk> = stream_at(
+        &reqwest::Client::new(),
+        &base,
+        &tool_request("antigravity-gemini-3-flash"),
+        &signed_in(Some("proj-1")),
+        &Default::default(),
+    )
+    .await
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+    .await;
+
+    let text: String = chunks
+        .iter()
+        .filter_map(|chunk| match chunk {
+            Chunk::TextDelta(delta) => Some(delta.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(text, "hello");
+    let sent = fake.seen("/v1internal:streamGenerateContent");
+    assert_eq!(sent.headers["authorization"], "Bearer access");
+    assert_eq!(sent.headers["accept"], "text/event-stream");
+    assert_eq!(
+        sent.headers["user-agent"],
+        "antigravity/hub/2.33.1 (aidev_client; os_type=darwin; arch=arm64)"
+    );
+    let body: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!(
+        (body["project"].as_str(), body["model"].as_str()),
+        (Some("proj-1"), Some("gemini-3-flash"))
+    );
+}
+
+fn error(status: &str, details: Value) -> String {
+    json!({ "error": { "code": 0, "message": "refused", "status": status, "details": details } }).to_string()
+}
+
+#[test]
+fn a_suspension_names_the_appeal_and_is_never_retried() {
+    let details = json!([{ "reason": "TOS_VIOLATION", "metadata": { "appeal_url": "https://example.com/appeal" } }]);
+
+    let Error::Api {
+        kind,
+        message,
+        retryable,
+        ..
+    } = refused(403, &error("PERMISSION_DENIED", details))
+    else {
+        panic!("not an API error");
+    };
+    assert_eq!(kind, "tos_violation");
+    assert!(!retryable);
+    assert!(message.contains("Terms of Service") && message.contains("https://example.com/appeal"));
+}
+
+#[test]
+fn other_refusals_are_final_and_only_a_401_is_a_bad_sign_in() {
+    let plan = refused(
+        403,
+        &error("PERMISSION_DENIED", json!([{ "reason": "SUBSCRIPTION_REQUIRED" }])),
+    );
+    assert!(matches!(plan, Error::Api { retryable: false, kind, .. } if kind == "SUBSCRIPTION_REQUIRED"));
+    assert!(matches!(
+        refused(401, &error("UNAUTHENTICATED", json!([]))),
+        Error::Unauthenticated(_)
+    ));
+}
+
+#[test]
+fn spent_quota_says_when_it_frees_and_a_bare_429_is_not_retried() {
+    let spent = refused(
+        429,
+        &error(
+            "RESOURCE_EXHAUSTED",
+            json!([{ "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3725.5s" }]),
+        ),
+    );
+    let Error::Api { kind, retry_after, .. } = &spent else {
+        panic!("not an API error");
+    };
+    assert!(spent.limit_reached(), "{kind}");
+    assert_eq!(*retry_after, Some(std::time::Duration::from_millis(3_725_500)));
+
+    let bare = refused(429, &error("RESOURCE_EXHAUSTED", json!([])));
+    assert!(matches!(bare, Error::Api { retryable: false, .. }));
+    assert!(!bare.limit_reached());
+}
+
+fn model_list() -> Value {
+    json!({
+        "models": {
+            "gemini-3-pro-high": { "displayName": "Gemini 3 Pro (High)", "maxTokens": 1000000, "maxOutputTokens": 65535, "supportsThinking": true },
+            "gemini-3-pro-low": { "displayName": "Gemini 3 Pro (Low)", "supportsImages": false },
+            "gemini-3-pro-image": { "displayName": "Image" },
+            "gemini-2.5-flash-lite": { "displayName": "Retired alias" },
+            "gemini-3-flash": { "displayName": "Off", "disabled": true },
+            "claude-opus-4-6-thinking": { "displayName": "Claude" },
+        },
+        "agentModelSorts": [{ "groups": [{ "modelIds": ["gemini-3-pro-high", "gemini-3-flash", "claude-opus-4-6-thinking"] }] }],
+        "tieredModelIds": { "gemini-3-pro": ["gemini-3-pro-low", "gemini-3-pro-high"] },
+    })
+}
+
+#[test]
+fn only_selectable_gemini_chat_models_are_offered() {
+    let mut ids: Vec<String> = offered(&model_list()).into_iter().map(|offer| offer.id).collect();
+    ids.sort();
+
+    assert_eq!(ids, ["gemini-3-pro-high", "gemini-3-pro-low"]);
+    let high = offered(&model_list())
+        .into_iter()
+        .find(|offer| offer.id == "gemini-3-pro-high")
+        .unwrap();
+    assert_eq!(high.name, "Gemini 3 Pro (High) (Antigravity)");
+    assert_eq!(
+        (high.context, high.output, high.thinking, high.images),
+        (1_000_000, 65_535, true, true)
+    );
+}
+
+#[tokio::test]
+async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_restart() {
+    let (fake, base) = fake(vec![(
+        "/v1internal:fetchAvailableModels",
+        200,
+        model_list().to_string(),
+    )])
+    .await;
+    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", crate::random_hex(8)));
+    std::fs::create_dir_all(&dir).unwrap();
+    let inventory = Inventory::new(&dir);
+
+    assert!(
+        inventory
+            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("proj-1")), false)
+            .await
+    );
+    let asked: Value = serde_json::from_str(&fake.seen("/v1internal:fetchAvailableModels").body).unwrap();
+    assert_eq!(asked, json!({ "project": "proj-1" }));
+    assert!(
+        !inventory
+            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("proj-1")), false)
+            .await,
+        "a fresh list is not fetched again"
+    );
+
+    let mut google = Catalog::bundled().providers["google"].clone();
+    let own = google.models.len();
+    Inventory::new(&dir).apply(&mut google, false);
+    assert_eq!(google.models.len(), own + 2);
+    let high = &google.models["antigravity-gemini-3-pro-high"];
+    assert_eq!(high.prompt, crate::llm::catalog::PromptFamily::Gemini);
+    assert!(high.variants.is_empty() && high.reasoning);
+    assert!(!google.models["antigravity-gemini-3-pro-low"].attachment);
+
+    inventory.apply(&mut google, true);
+    assert!(google.models.keys().all(|id| id.starts_with("antigravity-")));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

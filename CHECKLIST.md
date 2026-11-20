@@ -554,6 +554,7 @@ From a whole-system review and two weeks of `drift.db` (162,000 tool calls).
 - [x] A background start answers after 250 ms in bash (1 s in PowerShell) instead of a second; bash errors share the output's pipe, so they keep the order they were written in
 - [x] Each step loads its history without sorting every part's JSON (ordered by message id from its index): 13 to 5 ms at 4.7 MB
 - [x] Drop-downs work in the browser pane: a press on a `<select>` opens its list drawn in the page, chosen by click or keys, in Chrome, Edge, Firefox and Camoufox
+- [x] Google AI Pro/Ultra sign-in through Antigravity: its Gemini models from the account's live list as `antigravity-*`, a suspension shown with its appeal link, spent quota moving to another account
 
 ## Readability and tooling pass
 

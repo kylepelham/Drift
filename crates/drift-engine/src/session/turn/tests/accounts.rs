@@ -1081,3 +1081,31 @@ async fn a_refusal_in_another_area_or_with_the_setting_off_is_not_retried() {
         "only a cyber refusal is retried"
     );
 }
+
+#[tokio::test]
+async fn a_google_sign_in_runs_only_antigravity_models_and_a_google_key_only_the_others() {
+    let h = harness().await;
+    let credentials = &h.engine.credentials;
+    let key = credentials.add_key("google", "AIza-test").unwrap();
+    let sign_in = Credential::OAuth {
+        access: "access".into(),
+        refresh: "refresh".into(),
+        expires_at: id::now_ms() + 3_600_000,
+        account: Some("proj-1".into()),
+    };
+    let person = Profile {
+        identity: Some("kyle@example.com".into()),
+        email: Some("kyle@example.com".into()),
+    };
+    let signed_in = credentials.add_account("google", &sign_in, &person).unwrap();
+
+    let gemini = model_with(8_000, true);
+    let antigravity = Model {
+        id: "antigravity-gemini-3-flash".into(),
+        ..gemini.clone()
+    };
+    assert!(h.engine.account_serves(&signed_in, &antigravity));
+    assert!(!h.engine.account_serves(&signed_in, &gemini));
+    assert!(h.engine.account_serves(&key, &gemini));
+    assert!(!h.engine.account_serves(&key, &antigravity));
+}

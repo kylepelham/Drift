@@ -8,6 +8,8 @@ import type { ActionContext } from "./actions-context";
 import type { ProviderAuthResult } from "./actions";
 import type { components } from "./native/types";
 
+type OAuthMode = components["schemas"]["OAuthMode"];
+
 const switchMessages: Record<components["schemas"]["SwitchReason"], string> = {
     limit: "drift.provider.accounts.switched",
     reset: "drift.provider.accounts.returned",
@@ -23,10 +25,7 @@ export function switchMessage(reason: components["schemas"]["SwitchReason"]) {
 type Event = components["schemas"]["Event"];
 
 /** Sign-in methods per provider, in the order the settings page lists them. */
-const authMethods: Record<
-    string,
-    { type: "oauth" | "api"; label?: string; mode?: "max" | "console" | "chatgpt" | "supergrok" }[]
-> = {
+const authMethods: Record<string, { type: "oauth" | "api"; label?: string; mode?: OAuthMode }[]> = {
     anthropic: [
         { type: "oauth", label: "Claude Pro/Max", mode: "max" },
         { type: "oauth", label: "Anthropic Console", mode: "console" },
@@ -34,6 +33,7 @@ const authMethods: Record<
     ],
     openai: [{ type: "oauth", label: "ChatGPT (Plus, Pro, Team)", mode: "chatgpt" }, { type: "api" }],
     xai: [{ type: "oauth", label: "SuperGrok", mode: "supergrok" }, { type: "api" }],
+    google: [{ type: "oauth", label: "Google AI Pro/Ultra (Antigravity)", mode: "antigravity" }, { type: "api" }],
 };
 
 /** Provider catalog refresh, API keys and OAuth sign-in. */

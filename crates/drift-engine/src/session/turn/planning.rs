@@ -233,11 +233,15 @@ impl Engine {
         {
             return Ok(stored);
         }
-        let Credential::OAuth { refresh, .. } = &credential else {
+        let Credential::OAuth {
+            refresh, account: id, ..
+        } = &credential
+        else {
             return Ok(credential);
         };
 
         let refreshed = match provider {
+            "google" => llm::antigravity::refresh(&self.http, refresh, id.as_deref()).await,
             "anthropic" => llm::anthropic::oauth::refresh(&self.http, refresh).await,
             "openai" => llm::openai::oauth::refresh(&self.http, refresh).await,
             "xai" => llm::xai::refresh(&self.http, refresh).await,

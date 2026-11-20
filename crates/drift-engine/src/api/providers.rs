@@ -95,8 +95,10 @@ pub(super) async fn set_key(
 #[utoipa::path(delete, path = "/providers/{id}/credentials", operation_id = "removeProviderCredentials", responses((status = 204)))]
 pub(super) async fn remove(State(engine): State<Arc<Engine>>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
     engine.credentials.remove(&id).map_err(credentials_error)?;
-    if id == "openai" {
-        engine.codex_credentials_changed();
+    match id.as_str() {
+        "openai" => engine.codex_credentials_changed(),
+        "google" => engine.antigravity_credentials_changed(),
+        _ => {}
     }
     engine.hub.publish(crate::event::Event::CatalogUpdated {});
     Ok(StatusCode::NO_CONTENT)
@@ -113,6 +115,8 @@ pub(super) enum OAuthMode {
     Chatgpt,
     /// A SuperGrok subscription, signed in with a code entered in any browser.
     Supergrok,
+    /// Google AI Pro or Ultra through Antigravity's sign-in.
+    Antigravity,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -164,6 +168,7 @@ pub(super) async fn oauth_start(
             )
         }
         ("xai", OAuthMode::Supergrok) => return supergrok_start(&engine).await,
+        ("google", OAuthMode::Antigravity) => (crate::llm::antigravity::start(), "auto"),
         _ => return Err(ApiError::not_found("oauth provider")),
     };
 
@@ -228,6 +233,14 @@ pub(super) async fn oauth_finish(
                 serde_json::from_str(&started).map_err(|_| invalid("unknown or expired sign-in state"))?;
             crate::llm::xai::wait(&engine.http, &device).await.map(with_profile)
         }
+        "google" => {
+            let state = body.state.ok_or_else(|| invalid("state is required"))?;
+            let verifier = pending(&engine, &state)?;
+            let code = crate::llm::antigravity::wait_for_callback(&state)
+                .await
+                .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "oauth", error.to_string()))?;
+            crate::llm::antigravity::exchange(&engine.http, &code, &verifier).await
+        }
         _ => return Err(ApiError::not_found("oauth provider")),
     };
     let (credential, profile) =
@@ -271,8 +284,10 @@ pub(super) fn credentials_error(error: impl std::fmt::Display) -> ApiError {
 
 /// A sign-in changes which models a provider offers (a ChatGPT one only what Codex takes), so the picker reloads.
 pub(super) fn credentials_changed(engine: &Arc<Engine>, id: &str) {
-    if id == "openai" {
-        engine.codex_credentials_changed();
+    match id {
+        "openai" => engine.codex_credentials_changed(),
+        "google" => engine.antigravity_credentials_changed(),
+        _ => {}
     }
     engine.retry_deliveries(None);
     engine.hub.publish(crate::event::Event::CatalogUpdated {});

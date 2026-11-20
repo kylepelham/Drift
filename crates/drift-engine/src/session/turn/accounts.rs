@@ -37,6 +37,7 @@ impl Engine {
         if !self.usable_account(account)
             || self.unserved.refused(account, &model.id, id::now_ms())
             || !self.speed_suits(account, model)
+            || !self.route_suits(account, model)
         {
             return false;
         }
@@ -67,6 +68,16 @@ impl Engine {
                 .fast_keys_beside(account)
                 .iter()
                 .all(|key| !self.usable_account(key) || self.unserved.refused(key, &model.id, id::now_ms()))
+    }
+
+    /// A Google sign-in runs only Antigravity's models, and a Google API key only the others.
+    fn route_suits(&self, account: &str, model: &Model) -> bool {
+        if account != "google" && !account.starts_with("google~") {
+            return true;
+        }
+        let signed_in = matches!(self.credentials.account(account), Some(Credential::OAuth { .. }));
+
+        signed_in == model.id.starts_with(llm::antigravity::PREFIX)
     }
 
     /// An account's credential for callers outside a turn, renewed first when it has expired.

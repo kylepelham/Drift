@@ -1,4 +1,4 @@
-//! Gemini generateContent over SSE, for the Gemini API and, through `stream_from`, Vertex.
+//! Gemini generateContent over SSE, for the Gemini API, Vertex through `stream_from`, and Antigravity sign-ins.
 
 use std::collections::{HashMap, HashSet};
 
@@ -56,7 +56,9 @@ impl Gemini {
 
         let http = match credential {
             Credential::ApiKey { key } => self.client.post(url).header("x-goog-api-key", key),
-            Credential::OAuth { access, .. } => self.client.post(url).bearer_auth(access),
+            Credential::OAuth { .. } => {
+                return super::antigravity::stream(&self.client, request, credential, &self.timeouts).await;
+            }
             Credential::Ambient { .. } => return Err(Error::Unauthenticated(String::new())),
         };
 
@@ -70,17 +72,23 @@ pub(super) async fn stream_from(
     request: &Request,
     timeouts: &super::http::Timeouts,
 ) -> Result<ChunkStream, Error> {
-    let response = super::http::send(
-        http.header("accept", "text/event-stream").json(&body(request)),
-        timeouts,
-    )
-    .await?;
+    stream_body(http, &body(request), timeouts, api_error).await
+}
+
+/// Sends a built generateContent body and reads its events; `refused` reads a failed response's body.
+pub(super) async fn stream_body(
+    http: reqwest::RequestBuilder,
+    body: &Value,
+    timeouts: &super::http::Timeouts,
+    refused: fn(u16, &str) -> Error,
+) -> Result<ChunkStream, Error> {
+    let response = super::http::send(http.header("accept", "text/event-stream").json(body), timeouts).await?;
     let status = response.status();
     if !status.is_success() {
         let headers = response.headers().clone();
         let text = super::http::bounded_body(response, timeouts).await;
 
-        return Err(api_error(status.as_u16(), &text).with_headers(&headers));
+        return Err(refused(status.as_u16(), &text).with_headers(&headers));
     }
 
     let mut state = StreamState::default();
@@ -98,13 +106,18 @@ pub(super) async fn stream_from(
 }
 
 fn body(request: &Request) -> Value {
+    body_for(request, &request.model)
+}
+
+/// The body for `model`, the name the backend knows the request's model by.
+pub(super) fn body_for(request: &Request, model: &str) -> Value {
     let mut names: HashMap<String, String> = HashMap::new();
     let mut contents: Vec<Value> = request
         .messages
         .iter()
         .flat_map(|message| isolate_responses(content(message, &mut names)))
         .collect();
-    if validates_call_signatures(&request.model) {
+    if validates_call_signatures(model) {
         contents
             .iter_mut()
             .filter(|content| content["role"] == "model")
@@ -232,15 +245,19 @@ const SKIP_SIGNATURE: &str = "skip_thought_signature_validator";
 
 /// Gemini 3 and later refuse a replayed call without a thought signature; 1.x and 2.x take one.
 fn validates_call_signatures(model: &str) -> bool {
+    major_version(model).is_some_and(|major| major >= 3)
+}
+
+/// The generation a `gemini-<n>...` model belongs to.
+pub(super) fn major_version(model: &str) -> Option<u32> {
     let name = model.rsplit('/').next().unwrap_or(model);
     let version: String = name
-        .strip_prefix("gemini-")
-        .unwrap_or_default()
+        .strip_prefix("gemini-")?
         .chars()
         .take_while(char::is_ascii_digit)
         .collect();
 
-    version.parse::<u32>().is_ok_and(|major| major >= 3)
+    version.parse().ok()
 }
 
 /// Calls before the reply's first signed one get the placeholder; parallel calls after a signed one need none.
@@ -258,7 +275,7 @@ fn sign_unsigned_calls(content: &mut Value) {
     }
 }
 
-fn api_error(status: u16, text: &str) -> Error {
+pub(super) fn api_error(status: u16, text: &str) -> Error {
     let parsed: Value = serde_json::from_str(text).unwrap_or_default();
     let kind = parsed["error"]["status"].as_str().unwrap_or("api_error").to_string();
     let message = super::error_message(text);
@@ -291,7 +308,11 @@ enum Open {
 
 impl StreamState {
     fn chunks(&mut self, data: &str) -> Result<Vec<Chunk>, Error> {
-        let value: Value = serde_json::from_str(data).map_err(|e| Error::Malformed(e.to_string()))?;
+        let mut value: Value = serde_json::from_str(data).map_err(|e| Error::Malformed(e.to_string()))?;
+        // Cloud Code wraps each event in `response`.
+        if value["response"].is_object() {
+            value = value["response"].take();
+        }
         if value["error"].is_object() {
             return Err(api_error(super::STREAMED, data));
         }

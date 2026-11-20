@@ -95,6 +95,8 @@ pub struct Engine {
     local_shown: llm::local::Shown,
     /// What the signed-in ChatGPT account's Codex model list offers: Daybreak and speed tiers.
     codex_offers: llm::openai::codex::Offers,
+    /// The Gemini models a Google sign-in's Antigravity offers.
+    antigravity_models: llm::antigravity::Inventory,
     /// What each account last reported of its subscription's usage, so picking one never waits on the network.
     pub limits: llm::limits::Ledger,
     /// Models each account's plan was found not to include.
@@ -183,6 +185,7 @@ impl Engine {
             local_models: Default::default(),
             local_shown: Default::default(),
             codex_offers: Default::default(),
+            antigravity_models: llm::antigravity::Inventory::new(data_dir),
             limits: Default::default(),
             unserved: Default::default(),
             processes: Default::default(),
@@ -415,6 +418,11 @@ impl Engine {
             llm::openai::codex::shape(openai);
             self.codex_offers.apply(openai, &sign_ins);
         }
+        if let Some(google) = catalog.providers.get_mut("google")
+            && let Some(alone) = self.antigravity_alone()
+        {
+            self.antigravity_models.apply(google, alone);
+        }
 
         let compact_at = self.compact_at();
         let chosen = self.model_compact();
@@ -440,6 +448,76 @@ impl Engine {
             .filter_map(|account| self.credentials.account(&account.key))
             .filter(|credential| matches!(credential, llm::Credential::OAuth { .. }))
             .collect()
+    }
+
+    /// `None` without a Google sign-in; else whether sign-ins are all Google has, with no API key stored or set.
+    fn antigravity_alone(&self) -> Option<bool> {
+        let credentials: Vec<_> = self
+            .credentials
+            .accounts("google")
+            .into_iter()
+            .filter_map(|account| self.credentials.account(&account.key))
+            .collect();
+        if !credentials
+            .iter()
+            .any(|credential| matches!(credential, llm::Credential::OAuth { .. }))
+        {
+            return None;
+        }
+
+        let env = self
+            .catalog
+            .read()
+            .unwrap()
+            .providers
+            .get("google")
+            .map(|google| google.env.clone())
+            .unwrap_or_default();
+        let keyed = credentials
+            .iter()
+            .any(|credential| matches!(credential, llm::Credential::ApiKey { .. }));
+        Some(!keyed && self.credentials.api_key("google", &env).is_none())
+    }
+
+    /// A Google sign-in or sign-out: the model list is fetched again with the first sign-in, or forgotten with none.
+    pub(crate) fn antigravity_credentials_changed(self: &Arc<Self>) {
+        let engine = self.clone();
+        tokio::spawn(async move { engine.refresh_antigravity_models(true).await });
+    }
+
+    /// Fetches the model list with the first Google sign-in that renews, when the kept one is stale or `force`.
+    async fn refresh_antigravity_models(&self, force: bool) {
+        let mut signed_in = None;
+        for account in self.credentials.accounts("google") {
+            if let Some(credential @ llm::Credential::OAuth { .. }) =
+                self.account_credential("google", &account.key).await
+            {
+                signed_in = Some(credential);
+                break;
+            }
+        }
+
+        let changed = match signed_in {
+            Some(credential) => self.antigravity_models.refresh(&self.http, &credential, force).await,
+            None => self.antigravity_models.clear(),
+        };
+        if changed {
+            self.hub.publish(event::Event::CatalogUpdated {});
+        }
+    }
+
+    /// Checks every [`ANTIGRAVITY_INTERVAL`] for as long as the engine lives; the list decides whether to fetch.
+    async fn watch_antigravity_models(self: Arc<Self>) {
+        let engine = Arc::downgrade(&self);
+        drop(self);
+
+        loop {
+            let Some(engine) = engine.upgrade() else { return };
+            engine.refresh_antigravity_models(false).await;
+            drop(engine);
+
+            tokio::time::sleep(ANTIGRAVITY_INTERVAL).await;
+        }
     }
 
     /// Pulls a fresh catalog from models.dev when the cached one is stale; the bundled snapshot covers failure.
@@ -572,6 +650,8 @@ pub enum WorkspacePurge {
 const LOCAL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 /// How often the ChatGPT account's offers are checked; a fetch happens only once the cached list is stale.
 const CODEX_OFFERS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+/// How often Antigravity's model list is checked; a fetch happens only once the kept one is stale.
+const ANTIGRAVITY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// The catalog with the user's own providers laid over it; a new one without a key variable takes none.
 fn with_user_providers(catalog: Catalog, credentials: &Credentials) -> Catalog {
@@ -646,6 +726,7 @@ pub fn start(engine: &Arc<Engine>) {
     let starting = engine.clone();
     tokio::spawn(engine.clone().watch_local());
     tokio::spawn(engine.clone().watch_codex_offers());
+    tokio::spawn(engine.clone().watch_antigravity_models());
     tokio::spawn(engine.clone().stop_idle_mcp());
     tokio::spawn(engine.clone().watch_browsers());
     tokio::spawn(hook::relay_session_events(engine.clone()));

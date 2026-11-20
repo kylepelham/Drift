@@ -1,0 +1,409 @@
+//! Google AI Pro and Ultra through Antigravity's own sign-in: PKCE in the browser, a callback on localhost:51121,
+//! then the Cloud Code project the subscription runs in, kept as the credential's `account`.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+use crate::llm::anthropic::oauth::{Started, base64url, sha256};
+use crate::llm::credentials::Profile;
+use crate::llm::openai::oauth::{encode, next_answer, random, respond};
+use crate::llm::{Credential, OAuthError};
+
+mod models;
+mod wire;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) use models::Inventory;
+pub(crate) use wire::PREFIX;
+pub use wire::stream;
+
+const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
+const CLIENT_SECRET: &str = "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";
+const SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email \
+                      https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog \
+                      https://www.googleapis.com/auth/experimentsandconfigs";
+const CALLBACK_PORT: u16 = 51121;
+const CALLBACK_PATH: &str = "/oauth-callback";
+const REDIRECT_URI: &str = "http://localhost:51121/oauth-callback";
+const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+/// The Cloud Code host Antigravity's own language server talks to.
+pub(crate) const ENDPOINT: &str = "https://daily-cloudcode-pa.googleapis.com";
+/// The project requests name when the account's own could not be found.
+const FALLBACK_PROJECT: &str = "rising-fact-p41fc";
+const DEFAULT_EXPIRES_IN: i64 = 3600;
+const DEFAULT_TIER: &str = "free-tier";
+/// Setting a project up is a long-running operation polled this many times, this far apart.
+const ONBOARD_POLLS: usize = 10;
+const ONBOARD_WAIT: Duration = Duration::from_secs(5);
+/// The largest Cloud Code answer read (the model list is the biggest).
+const MAX_BODY: usize = 1024 * 1024;
+
+const MANIFEST_URL: &str =
+    "https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-mac.yml";
+/// The Antigravity release named when the update manifest cannot be read.
+const DEFAULT_VERSION: &str = "2.33.1";
+const VERSION_TTL: Duration = Duration::from_secs(3 * 60 * 60);
+/// Releases whose build number is known; others are named without one.
+const BUILDS: [(&str, u64); 3] = [
+    ("2.23.0", 998_057_262),
+    ("2.23.1", 998_881_661),
+    ("2.24.0", 1_000_335_682),
+];
+
+/// Where Google answers each step; tests point these at a fake.
+struct Endpoints {
+    token: String,
+    userinfo: String,
+    cloudcode: String,
+}
+
+impl Endpoints {
+    fn google() -> Self {
+        Self {
+            token: "https://oauth2.googleapis.com/token".into(),
+            userinfo: "https://www.googleapis.com/oauth2/v1/userinfo?alt=json".into(),
+            cloudcode: ENDPOINT.into(),
+        }
+    }
+}
+
+pub fn start() -> Started {
+    let verifier = base64url(&random(32));
+    let challenge = base64url(&sha256(verifier.as_bytes()));
+    let state = base64url(&random(32));
+    let params = [
+        ("client_id", CLIENT_ID),
+        ("response_type", "code"),
+        ("redirect_uri", REDIRECT_URI),
+        ("scope", SCOPES),
+        ("code_challenge", &challenge),
+        ("code_challenge_method", "S256"),
+        ("state", &state),
+        ("access_type", "offline"),
+        ("prompt", "consent"),
+    ];
+    let query: Vec<String> = params
+        .iter()
+        .map(|(key, value)| format!("{key}={}", encode(value)))
+        .collect();
+
+    Started {
+        url: format!("{AUTHORIZE_URL}?{}", query.join("&")),
+        state,
+        verifier,
+    }
+}
+
+/// Serves the callback on 51121 and returns the code once the browser lands with `expected_state`.
+pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthError> {
+    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, CALLBACK_PORT)))
+        .await
+        .map_err(|source| OAuthError::CallbackPort {
+            port: CALLBACK_PORT,
+            source,
+        })?;
+
+    let (mut socket, params) = next_answer(&listener, CALLBACK_PATH, expected_state).await?;
+    match params.get("code") {
+        Some(code) => {
+            let text = "Drift is connected to your Google account. You can close this tab and go back to the app.";
+            respond(&mut socket, 200, text).await;
+            Ok(code.clone())
+        }
+        None => {
+            respond(
+                &mut socket,
+                400,
+                "Sign-in failed: the sign-in was declined or carried no code.",
+            )
+            .await;
+            Err(OAuthError::CallbackState)
+        }
+    }
+}
+
+/// Trades the code for tokens, and finds who signed in and the project their subscription runs in.
+pub async fn exchange(
+    client: &reqwest::Client,
+    code: &str,
+    verifier: &str,
+) -> Result<(Credential, Profile), OAuthError> {
+    exchange_at(client, &Endpoints::google(), code, verifier).await
+}
+
+async fn exchange_at(
+    client: &reqwest::Client,
+    at: &Endpoints,
+    code: &str,
+    verifier: &str,
+) -> Result<(Credential, Profile), OAuthError> {
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", REDIRECT_URI),
+        ("client_id", CLIENT_ID),
+        ("client_secret", CLIENT_SECRET),
+        ("code_verifier", verifier),
+    ];
+    let tokens = token(client, &at.token, &form).await?;
+    let refresh = tokens
+        .refresh
+        .ok_or_else(|| OAuthError::MissingTokenField("refresh_token".into()))?;
+    let email = email(client, &at.userinfo, &tokens.access).await;
+    let project = project(&Caller::new(client, &at.cloudcode, &tokens.access)).await;
+
+    let credential = Credential::OAuth {
+        access: tokens.access,
+        refresh,
+        expires_at: tokens.expires_at,
+        account: project,
+    };
+    let profile = Profile {
+        identity: email.clone(),
+        email,
+    };
+
+    Ok((credential, profile))
+}
+
+/// A new access token; the refresh token and project stay unless Google names new ones, and a sign-in
+/// whose project was not found tries again.
+pub async fn refresh(
+    client: &reqwest::Client,
+    refresh_token: &str,
+    project: Option<&str>,
+) -> Result<Credential, OAuthError> {
+    refresh_at(client, &Endpoints::google(), refresh_token, project).await
+}
+
+async fn refresh_at(
+    client: &reqwest::Client,
+    at: &Endpoints,
+    refresh_token: &str,
+    project: Option<&str>,
+) -> Result<Credential, OAuthError> {
+    let form = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+        ("client_id", CLIENT_ID),
+        ("client_secret", CLIENT_SECRET),
+    ];
+    let tokens = token(client, &at.token, &form).await?;
+    let account = match project {
+        Some(project) => Some(project.to_string()),
+        None => self::project(&Caller::new(client, &at.cloudcode, &tokens.access)).await,
+    };
+
+    Ok(Credential::OAuth {
+        access: tokens.access,
+        refresh: tokens.refresh.unwrap_or_else(|| refresh_token.to_string()),
+        expires_at: tokens.expires_at,
+        account,
+    })
+}
+
+struct Tokens {
+    access: String,
+    refresh: Option<String>,
+    expires_at: i64,
+}
+
+async fn token(client: &reqwest::Client, url: &str, form: &[(&str, &str)]) -> Result<Tokens, OAuthError> {
+    let encoded: Vec<String> = form
+        .iter()
+        .map(|(key, value)| format!("{key}={}", encode(value)))
+        .collect();
+    let timeouts = crate::llm::http::Timeouts::default();
+    let request = client
+        .post(url)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(encoded.join("&"));
+
+    let response = crate::llm::http::send(request, &timeouts).await?;
+    let status = response.status();
+    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    if !status.is_success() {
+        return Err(OAuthError::TokenResponse { status, text });
+    }
+
+    let json: Value = serde_json::from_str(&text)?;
+    let access = json["access_token"]
+        .as_str()
+        .ok_or_else(|| OAuthError::MissingTokenField("access_token".into()))?;
+
+    Ok(Tokens {
+        access: access.to_string(),
+        refresh: json["refresh_token"].as_str().map(str::to_string),
+        expires_at: crate::id::now_ms() + json["expires_in"].as_i64().unwrap_or(DEFAULT_EXPIRES_IN) * 1000,
+    })
+}
+
+async fn email(client: &reqwest::Client, url: &str, access: &str) -> Option<String> {
+    let response = client.get(url).bearer_auth(access).send().await.ok()?;
+    let user = read_json(response).await?;
+
+    user["email"].as_str().map(str::to_string)
+}
+
+/// The account's Cloud Code project: the one it has, else one set up for its default tier.
+async fn project(caller: &Caller<'_>) -> Option<String> {
+    let body = json!({ "metadata": { "ideType": "ANTIGRAVITY" } });
+    let loaded = caller.call("loadCodeAssist", &body, false).await?;
+    if let Some(project) = project_id(&loaded["cloudaicompanionProject"]) {
+        return Some(project);
+    }
+
+    onboard(caller, &default_tier(&loaded)).await
+}
+
+/// The default tier the account may use, else its first, else the one it is on, else the free tier.
+fn default_tier(loaded: &Value) -> String {
+    let tiers = loaded["allowedTiers"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let id = |tier: &Value| tier["id"].as_str().filter(|id| !id.is_empty()).map(str::to_string);
+
+    tiers
+        .iter()
+        .filter(|tier| tier["isDefault"] == true)
+        .find_map(id)
+        .or_else(|| tiers.first().and_then(id))
+        .or_else(|| id(&loaded["currentTier"]))
+        .unwrap_or_else(|| DEFAULT_TIER.into())
+}
+
+async fn onboard(caller: &Caller<'_>, tier: &str) -> Option<String> {
+    let body = json!({
+        "tier_id": tier,
+        "metadata": { "ide_type": "ANTIGRAVITY", "ide_version": version(caller.client).await, "ide_name": "antigravity" },
+    });
+
+    for poll in 0..ONBOARD_POLLS {
+        let answer = caller.call("onboardUser", &body, true).await?;
+        if answer["done"] == true {
+            return project_id(&answer["response"]["cloudaicompanionProject"]);
+        }
+        if poll + 1 < ONBOARD_POLLS {
+            tokio::time::sleep(ONBOARD_WAIT).await;
+        }
+    }
+
+    None
+}
+
+/// A project named as a string or as `{ id }`.
+fn project_id(value: &Value) -> Option<String> {
+    let id = value.as_str().or_else(|| value["id"].as_str())?.trim();
+
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+/// A signed-in caller of Cloud Code at `base`.
+struct Caller<'a> {
+    client: &'a reqwest::Client,
+    base: &'a str,
+    access: &'a str,
+}
+
+impl<'a> Caller<'a> {
+    fn new(client: &'a reqwest::Client, base: &'a str, access: &'a str) -> Self {
+        Self { client, base, access }
+    }
+
+    /// Posts to a Cloud Code method as Antigravity does; `onboarding` adds the headers its Node client sends.
+    async fn call(&self, method: &str, body: &Value, onboarding: bool) -> Option<Value> {
+        let agent = user_agent(&version(self.client).await);
+        let mut request = self
+            .client
+            .post(format!("{}/v1internal:{method}", self.base))
+            .bearer_auth(self.access)
+            .timeout(Duration::from_secs(30))
+            .json(body);
+        request = if onboarding {
+            request
+                .header("user-agent", format!("{agent} google-api-nodejs-client/10.3.0"))
+                .header("x-goog-api-client", "gl-node/22.21.1")
+                .header("accept", "*/*")
+        } else {
+            request.header("user-agent", agent)
+        };
+
+        read_json(request.send().await.ok()?).await
+    }
+}
+
+async fn read_json(mut response: reqwest::Response) -> Option<Value> {
+    if !response.status().is_success() {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len() + chunk.len() > MAX_BODY {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    serde_json::from_slice(&body).ok()
+}
+
+/// What Antigravity's own requests call themselves.
+fn user_agent(version: &str) -> String {
+    let build = BUILDS
+        .iter()
+        .find(|(release, _)| *release == version)
+        .map(|(_, build)| format!("; cl={build}"))
+        .unwrap_or_default();
+
+    format!("antigravity/hub/{version} (aidev_client; os_type=darwin; arch=arm64{build})")
+}
+
+/// The current Antigravity release from its update manifest, read at most every few hours.
+async fn version(client: &reqwest::Client) -> String {
+    static KNOWN: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+    if cfg!(test) {
+        return DEFAULT_VERSION.into();
+    }
+    if let Some((at, version)) = KNOWN.lock().unwrap().clone()
+        && at.elapsed() < VERSION_TTL
+    {
+        return version;
+    }
+
+    let version = latest_version(client).await.unwrap_or_else(|| DEFAULT_VERSION.into());
+    *KNOWN.lock().unwrap() = Some((Instant::now(), version.clone()));
+
+    version
+}
+
+async fn latest_version(client: &reqwest::Client) -> Option<String> {
+    let response = client
+        .get(MANIFEST_URL)
+        .header("user-agent", "electron-builder")
+        .header("cache-control", "no-cache")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let bytes = response.bytes().await.ok()?;
+    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).into_owned();
+
+    manifest_version(&text)
+}
+
+fn manifest_version(manifest: &str) -> Option<String> {
+    let version = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("version:"))?
+        .trim()
+        .trim_matches(['"', '\'']);
+    let numeric = !version.is_empty() && version.split('.').all(|part| part.parse::<u32>().is_ok());
+
+    numeric.then(|| version.to_string())
+}

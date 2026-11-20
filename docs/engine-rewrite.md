@@ -26,7 +26,7 @@ when a decision changes, change it here first. Milestone status lives in `CHECKL
 | API | New. HTTP for request/response, one WebSocket for events and replies with a resume cursor. OpenAPI generated with `utoipa`; the TypeScript types are generated from it and a thin typed request wrapper (`src/engine/native/client.ts`) is maintained by hand over them. |
 | Providers | Native wire adapters: Anthropic Messages, OpenAI Responses and Chat Completions, Gemini, OpenAI-compatible generic. Presets over the generic adapter: OpenRouter, xAI, LM Studio. Model makers' own routes (`llm/makers.rs`): Meta on Responses over SSE, Moonshot (Kimi), DeepSeek, Alibaba (Qwen) and Z.AI (GLM, Zhipu in China) on Chat Completions, MiniMax on Anthropic Messages, each with its regions and coding plans, which settings shows as tabs of one provider. Ollama, local and Cloud, on its own `/api/chat`. Bedrock (hand-rolled SigV4, env and profile credentials) and Vertex (service account JSON and ADC file) reuse the Anthropic and Gemini adapters. |
 | Catalog | models.dev JSON fetched and cached, filtered to supported providers, with a bundled snapshot fallback. Each entry carries a tool profile (`edit` or `apply_patch`). |
-| Auth | API keys. Anthropic subscription OAuth (PKCE; the `@ex-machina/opencode-anthropic-auth` tarball is the spec). OpenAI Codex OAuth (upstream `plugin/openai/codex.ts` is the spec; it signs in with Codex's own OAuth client and sends `originator: opencode`, the value OpenAI accepts from that integration, so Drift keeps it rather than risk an unrecognised originator being refused). Credentials stored with the `keyring` crate; encrypted file fallback on headless Linux. A secret too long for one keychain entry is split into pieces under a fresh generation, and the head entry naming them is written last, so a crash mid-write leaves the old secret whole and a reader never mixes two. |
+| Auth | API keys. Anthropic subscription OAuth (PKCE; the `@ex-machina/opencode-anthropic-auth` tarball is the spec). OpenAI Codex OAuth (upstream `plugin/openai/codex.ts` is the spec; it signs in with Codex's own OAuth client and sends `originator: opencode`, the value OpenAI accepts from that integration, so Drift keeps it rather than risk an unrecognised originator being refused). Google AI Pro and Ultra through Antigravity's OAuth (`llm/antigravity.rs`; the `opencode-antigravity-auth` plugin and Antigravity's own language server are the spec). Credentials stored with the `keyring` crate; encrypted file fallback on headless Linux. A secret too long for one keychain entry is split into pieces under a fresh generation, and the head entry naming them is written last, so a crash mid-write leaves the old secret whole and a reader never mixes two. |
 | Plugins | No JavaScript host. An internal `Hook` trait with serde-able input and output structs at the hook points; plugins are WebAssembly components run by wasmtime against the WIT in `crates/drift-engine/wit` (see "Plugins" below). |
 | Tools | `read`, `edit`, `write`, `apply_patch`, `bash`, `glob`, `grep`, `webfetch`, `websearch` (2.4.0, see Web search), `todowrite`, `skill`, `question`, `task`, `read_thread`. M3 adds parent-scoped `task_output` and `task_stop` for background workers. Branch creation is never a model tool. |
 | Dropped | The model-facing `lsp` tool (diagnostics after edits come from language servers instead; see Post-edit), `execute`, `plan`, share, ACP, TUI, CLI, Jev tool routing, Copilot, Azure, Cohere, Perplexity, GitLab, Venice, Poe, Alibaba, Gateway. |
@@ -2145,6 +2145,28 @@ code until he picks.
   names with `mcp_` and the adapter strips the prefix from what comes back. A subscription
   turn's `cost` is what the same usage would cost at the API's rates, as compaction's already
   was, so the cost shown is what the subscription saves rather than zero.
+- Google AI Pro and Ultra sign in on the `google` provider through Antigravity's OAuth client
+  (`llm/antigravity.rs`), since Google switched off the Gemini CLI's consumer sign-in on 2026-06-18.
+  Using it from another client is against Google's terms and can get the account suspended; the
+  user chose that risk. PKCE in the browser, a callback on `localhost:51121/oauth-callback`, then
+  `loadCodeAssist` (and `onboardUser` for its default tier when it has no project) on
+  `daily-cloudcode-pa`. The Cloud Code project is the credential's `account` and survives refreshes.
+  - Models: the sign-in's `fetchAvailableModels` list, as Antigravity's picker shows it
+    (`agentModelSorts` and `tieredModelIds`), Gemini only: Claude and GPT-OSS there take another
+    request shape and are not offered. Each is `google/antigravity-<backend id>`, priced and
+    grouped as the Gemini model it is. The list is kept in `antigravity-models.json`, fetched at
+    sign-in and hourly; with only sign-ins on Google, the catalog shows only these.
+  - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
+  - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
+    "agent", userAgent: "antigravity", requestId}`, Antigravity's own system preamble first, tool
+    schemas in Cloud Code's dialect (upper-case types, no `$ref`, `default`, `additionalProperties`
+    and the like), `thinkingLevel` from the id's tier on Gemini 3 and later, and the hub's
+    `User-Agent` for the release its update manifest names. Events arrive wrapped in `response`.
+  - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
+    A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
+    429 is not retried, as Google treats retry loops as abuse.
+  - Antigravity 2.33 routes some accounts' own requests to a gRPC AICode backend
+    (`aicode.googleapis.com`); Drift uses the Cloud Code route that still answers them.
 - An API-key Anthropic request with a thinking budget and tools sends `anthropic-beta:
   interleaved-thinking-2025-05-14`, so the model thinks again between tool calls, not only before
   the first; the subscription route already sends it, and adaptive thinking interleaves without it.

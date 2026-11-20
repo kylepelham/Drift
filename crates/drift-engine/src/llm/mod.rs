@@ -1,6 +1,7 @@
 //! Talking to models. One neutral request shape, one adapter per wire protocol, streamed chunks out.
 
 pub mod anthropic;
+pub mod antigravity;
 pub mod aws;
 pub mod bedrock;
 pub mod catalog;
