@@ -63,6 +63,7 @@ enum Source {
     Kimi(&'static str),
     MiniMax(&'static str),
     Copilot,
+    Antigravity,
 }
 
 #[derive(Debug, PartialEq)]
@@ -88,6 +89,8 @@ struct Request {
 #[derive(Debug, PartialEq)]
 enum Lookup {
     Fetch(Request),
+    /// Antigravity's model list, asked as Antigravity asks it.
+    Antigravity(drift_engine::llm::Credential),
     /// Its sign-in could not be renewed.
     Expired,
 }
@@ -105,6 +108,7 @@ fn source(provider: &str) -> Option<Source> {
         "minimax-coding-plan" => Source::MiniMax("https://api.minimax.io/v1/token_plan/remains"),
         "minimax-cn-coding-plan" => Source::MiniMax("https://api.minimaxi.com/v1/token_plan/remains"),
         "github-copilot" => Source::Copilot,
+        "google" => Source::Antigravity,
         _ => return None,
     })
 }
@@ -133,6 +137,10 @@ fn lookup(source: Source, credential: Option<drift_engine::llm::Credential>) -> 
     let Some(credential) = credential else {
         return Some(Lookup::Expired);
     };
+    if source == Source::Antigravity {
+        let signed_in = matches!(credential, drift_engine::llm::Credential::OAuth { .. });
+        return signed_in.then_some(Lookup::Antigravity(credential));
+    }
 
     let credential = from_engine(credential)?;
     request(source, &credential).map(Lookup::Fetch)
@@ -200,6 +208,7 @@ fn parse(source: Source, body: &Value, now: i64) -> ProviderUsage {
         Source::Kimi(_) => (None, kimi(body)),
         Source::MiniMax(_) => return minimax(body, now),
         Source::Copilot => (text(body, "copilot_plan"), copilot(body)),
+        Source::Antigravity => (None, antigravity(body)),
     };
 
     ProviderUsage {
@@ -546,6 +555,34 @@ fn copilot(body: &Value) -> Vec<UsageWindow> {
         .collect()
 }
 
+/// Antigravity's Gemini models draw on a quota that refills five hours after it is first used; each distinct one
+/// among the models its picker lists is a window. A spent quota omits its zero `remainingFraction`.
+fn antigravity(body: &Value) -> Vec<UsageWindow> {
+    let picker = body["agentModelSorts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
+        .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .filter(|id| id.starts_with("gemini-"));
+
+    let mut windows: Vec<UsageWindow> = Vec::new();
+    for id in picker {
+        let quota = &body["models"][id]["quotaInfo"];
+        let Some(resets_at) = timestamp(&quota["resetTime"]) else {
+            continue;
+        };
+        let used = (1.0 - quota["remainingFraction"].as_f64().unwrap_or(0.0)) * 100.0;
+        let window = window(WindowKind::Session, None, used, Some(resets_at));
+        if !windows.contains(&window) {
+            windows.push(window);
+        }
+    }
+
+    windows
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -618,6 +655,9 @@ async fn account_usage(
     let usage = match lookup(source, credential)? {
         Lookup::Expired => Some(signed_out(UsageStatus::Expired)),
         Lookup::Fetch(request) => fetch(client, source, request).await.ok(),
+        Lookup::Antigravity(credential) => drift_engine::llm::antigravity::available_models(client, &credential)
+            .await
+            .map(|body| parse(source, &body, now_ms())),
     };
 
     Some(AccountUsage {

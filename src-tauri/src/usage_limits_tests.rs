@@ -420,3 +420,41 @@ fn timestamps_accept_every_shape_providers_send() {
     assert_eq!(timestamp(&json!("soon")), None);
     assert_eq!(timestamp(&Value::Null), None);
 }
+
+#[test]
+fn antigravity_shows_each_quota_its_gemini_models_share_once_and_a_spent_one_as_full() {
+    let pool = json!({ "remainingFraction": 0.75, "resetTime": "2026-09-30T12:00:00Z" });
+    let body = json!({
+        "models": {
+            "gemini-4-neon-high": { "quotaInfo": pool },
+            "gemini-4-neon-low": { "quotaInfo": pool },
+            "gemini-3.8-flash-high": { "quotaInfo": { "resetTime": "2026-09-30T13:00:00Z" } },
+            "claude-opus-5-5-high": { "quotaInfo": { "remainingFraction": 0.1, "resetTime": "2026-09-30T14:00:00Z" } },
+            "gemini-3.1-flash-image": { "quotaInfo": { "remainingFraction": 0.2, "resetTime": "2026-09-30T15:00:00Z" } },
+        },
+        "agentModelSorts": [{ "groups": [{ "modelIds": [
+            "gemini-4-neon-high", "gemini-4-neon-low", "gemini-3.8-flash-high", "claude-opus-5-5-high",
+        ] }] }],
+    });
+
+    assert_eq!(
+        windows(Source::Antigravity, body),
+        [
+            (
+                WindowKind::Session,
+                None,
+                25.0,
+                timestamp(&json!("2026-09-30T12:00:00Z"))
+            ),
+            (
+                WindowKind::Session,
+                None,
+                100.0,
+                timestamp(&json!("2026-09-30T13:00:00Z"))
+            ),
+        ]
+    );
+    assert_eq!(source("google"), Some(Source::Antigravity));
+    let key = drift_engine::llm::Credential::ApiKey { key: "AIza".into() };
+    assert_eq!(lookup(Source::Antigravity, Some(key)), None);
+}

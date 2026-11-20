@@ -172,6 +172,22 @@ async fn exchange_at(
     Ok((credential, profile))
 }
 
+/// The account's model list as Cloud Code answers it, each model's share of its quota included.
+pub async fn available_models(client: &reqwest::Client, credential: &Credential) -> Option<Value> {
+    available_models_at(client, ENDPOINT, credential).await
+}
+
+async fn available_models_at(client: &reqwest::Client, base: &str, credential: &Credential) -> Option<Value> {
+    let Credential::OAuth { access, account, .. } = credential else {
+        return None;
+    };
+    let body = json!({ "project": account.as_deref().unwrap_or(FALLBACK_PROJECT) });
+
+    Caller::new(client, base, access)
+        .call("fetchAvailableModels", &body, false)
+        .await
+}
+
 /// A new access token; the refresh token and project stay unless Google names new ones, and a sign-in
 /// whose project was not found tries again.
 pub async fn refresh(

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::wire::{LEVELS, PREFIX};
 use crate::llm::Credential;
@@ -80,9 +80,9 @@ impl Inventory {
         credential: &Credential,
         force: bool,
     ) -> bool {
-        let Credential::OAuth { access, account, .. } = credential else {
+        if !matches!(credential, Credential::OAuth { .. }) {
             return false;
-        };
+        }
         let _held = self.refreshing.lock().await;
         let now = crate::id::now_ms();
         let fresh = |listed: &Listed| now - listed.fetched_at < TTL_MS;
@@ -90,12 +90,7 @@ impl Inventory {
             return false;
         }
 
-        let project = account.as_deref().unwrap_or(super::FALLBACK_PROJECT);
-        let body = json!({ "project": project });
-        let Some(answer) = super::Caller::new(client, base, access)
-            .call("fetchAvailableModels", &body, false)
-            .await
-        else {
+        let Some(answer) = super::available_models_at(client, base, credential).await else {
             return false;
         };
         let listed = Listed {
