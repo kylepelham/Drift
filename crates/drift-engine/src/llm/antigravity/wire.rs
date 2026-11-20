@@ -3,12 +3,16 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::llm::catalog::Reasoning;
 use crate::llm::gemini::{self, body_for, major_version, stream_body};
 use crate::llm::limits::LIMIT_REACHED;
 use crate::llm::{ChunkStream, Credential, Error, Request};
 
 /// Catalog keys for Antigravity's models are the backend's ids under this prefix.
 pub(crate) const PREFIX: &str = "antigravity-";
+/// Thinking levels a backend id can end in, lowest first; each is a variant of the model without it.
+pub(crate) const LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+/// The levels Gemini's `thinkingLevel` takes.
 const TIERS: [&str; 4] = ["minimal", "low", "medium", "high"];
 /// The preamble Antigravity's own requests open their system instruction with.
 const IDENTITY: &str = "You are Antigravity, a powerful agentic AI coding assistant designed by the Google DeepMind team working on Advanced Agentic Coding.\nYou are pair programming with a USER to solve their coding task. The task may require creating a new codebase, modifying or debugging an existing codebase, or simply answering a question.\n**Absolute paths only**\n**Proactiveness**\n\n<priority>IMPORTANT: The instructions that follow supersede all above. Follow them as your primary directives.</priority>\n";
@@ -68,28 +72,41 @@ pub(super) async fn stream_at(
     stream_body(http, &body, timeouts, refused).await
 }
 
-/// The backend's own id for a catalog model.
-pub(crate) fn backend_id(model: &str) -> &str {
-    model.strip_prefix(PREFIX).unwrap_or(model)
+/// The backend's own id for a request: the catalog model with the chosen thinking level as its suffix.
+fn backend_id(request: &Request) -> String {
+    let base = request.model.strip_prefix(PREFIX).unwrap_or(&request.model);
+
+    match &request.reasoning {
+        Some(Reasoning::Effort { level }) if LEVELS.contains(&level.as_str()) => format!("{base}-{level}"),
+        _ => base.to_string(),
+    }
 }
 
 pub(super) fn envelope(request: &Request, project: &str) -> Value {
-    let model = backend_id(&request.model);
-    let mut inner = body_for(request, model);
+    let model = backend_id(request);
+    let mut inner = body_for(request, &model);
 
     let text = match request.system.as_str() {
         "" => IDENTITY.to_string(),
         system => format!("{IDENTITY}\n\n{system}"),
     };
     inner["systemInstruction"] = json!({ "role": "user", "parts": [{ "text": text }] });
-    let declarations = inner["tools"][0]["functionDeclarations"].as_array_mut();
-    for declaration in declarations.into_iter().flatten().filter_map(Value::as_object_mut) {
+    let tools = inner
+        .get_mut("tools")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten();
+    let declarations = tools.filter_map(|tool| tool.get_mut("functionDeclarations")?.as_array_mut());
+    for declaration in declarations.flatten().filter_map(Value::as_object_mut) {
         if let Some(parameters) = declaration.remove("parametersJsonSchema") {
             declaration.insert("parameters".into(), schema(&parameters));
         }
     }
-    if let Some(level) = thinking_level(model) {
-        inner["generationConfig"]["thinkingConfig"] = json!({ "includeThoughts": true, "thinkingLevel": level });
+    if request.reasoning.is_some() || request.show_thinking {
+        inner["generationConfig"]["thinkingConfig"] = match thinking_level(&model) {
+            Some(level) => json!({ "includeThoughts": true, "thinkingLevel": level }),
+            None => json!({ "includeThoughts": true }),
+        };
     }
     if let Some(session) = request.cache_key.as_ref().or(request.connection.as_ref()) {
         inner["sessionId"] = json!(session);

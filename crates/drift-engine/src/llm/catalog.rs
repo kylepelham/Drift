@@ -589,9 +589,19 @@ fn with_switch(maker: super::makers::Maker, options: &[serde_json::Value], level
 /// What a turn asks for when the user picked no level, as opencode does: OpenAI reasoning models
 /// think at `medium` (their own default) so summaries come back; models without that level ask nothing.
 pub fn default_reasoning(provider: &str, model: &Model) -> Option<Reasoning> {
+    if provider == "google" && model.id.starts_with(super::antigravity::PREFIX) {
+        return antigravity_default(model);
+    }
     let medium = model.variants.iter().find(|variant| variant.name == "medium")?;
 
     (provider == "openai" && model.reasoning).then(|| medium.reasoning.clone())
+}
+
+/// An Antigravity model runs at `high` unless picked otherwise, as Antigravity's own default does.
+fn antigravity_default(model: &Model) -> Option<Reasoning> {
+    let high = model.variants.iter().find(|variant| variant.name == "high");
+
+    high.or(model.variants.last()).map(|variant| variant.reasoning.clone())
 }
 
 /// OpenAI's GPT reasoning models answer tersely when asked (`text.verbosity`); Codex models are left as they are.

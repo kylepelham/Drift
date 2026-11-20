@@ -1,26 +1,28 @@
 //! The Gemini models a signed-in account's Antigravity offers, from its live model list. The list is fetched in the
 //! background, kept on disk so it survives a restart, and shown in the catalog as `antigravity-<id>` models.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::wire::PREFIX;
+use super::wire::{LEVELS, PREFIX};
 use crate::llm::Credential;
-use crate::llm::catalog::{Limit, Model, PromptFamily, ProviderInfo, ToolProfile};
+use crate::llm::catalog::{Limit, Model, PromptFamily, ProviderInfo, Reasoning, ToolProfile, Variant};
 
 /// A fetched list is trusted this long.
 const TTL_MS: i64 = 60 * 60 * 1000;
-const FILE: &str = "antigravity-models.json";
+const FILE: &str = "antigravity-models-2.json";
 
 /// What the list says about one model.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Offered {
     pub id: String,
     pub name: String,
+    /// Its thinking levels, lowest first; empty when its id names none.
+    pub levels: Vec<String>,
     pub context: u64,
     pub output: u64,
     pub images: bool,
@@ -130,58 +132,97 @@ impl Inventory {
     }
 }
 
-/// The selectable Gemini chat models of a `fetchAvailableModels` answer, as Antigravity's own picker lists them.
+/// The Gemini chat models of a `fetchAvailableModels` answer as Antigravity's own picker groups them: one per model,
+/// its thinking levels (`gemini-4-neon-high`, `-xhigh`) as variants, in the picker's order.
 pub(super) fn offered(answer: &Value) -> Vec<Offered> {
-    let sorted = answer["agentModelSorts"]
+    let mut offers: Vec<Offered> = Vec::new();
+    for id in picker(answer) {
+        let entry = &answer["models"][id];
+        if !chat_model(id, entry) {
+            continue;
+        }
+        let (base, level) = split_level(id);
+        let level = level.map(str::to_string);
+        match offers.iter_mut().find(|offer| offer.id == base) {
+            Some(offer) => offer.levels.extend(level),
+            None => offers.push(Offered {
+                id: base.into(),
+                name: group_name(answer, base, entry, level.is_some()),
+                levels: level.into_iter().collect(),
+                context: entry["maxTokens"].as_u64().unwrap_or(1_048_576),
+                output: entry["maxOutputTokens"].as_u64().unwrap_or(65_536),
+                images: entry["supportsImages"] != false,
+                thinking: entry["supportsThinking"] == true,
+            }),
+        }
+    }
+    for offer in &mut offers {
+        offer
+            .levels
+            .sort_by_key(|level| LEVELS.iter().position(|known| known == level));
+    }
+
+    offers
+}
+
+/// The ids Antigravity's model picker lists, else every model the answer names.
+fn picker(answer: &Value) -> Vec<&str> {
+    let sorted: Vec<&str> = answer["agentModelSorts"]
         .as_array()
         .into_iter()
         .flatten()
         .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
-        .flat_map(|group| group["modelIds"].as_array().into_iter().flatten());
-    let visible: HashSet<&str> = sorted.filter_map(Value::as_str).collect();
-    let tiered = answer["tieredModelIds"]
+        .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    if !sorted.is_empty() {
+        return sorted;
+    }
+
+    answer["models"]
         .as_object()
         .into_iter()
-        .flat_map(|tiers| tiers.values())
-        .flat_map(|ids| ids.as_array().cloned().unwrap_or_else(|| vec![ids.clone()]));
-    let selectable: HashSet<String> = visible
-        .iter()
-        .map(ToString::to_string)
-        .chain(tiered.filter_map(|id| id.as_str().map(str::to_string)))
-        .collect();
-
-    let models = answer["models"].as_object().into_iter().flatten();
-    models
-        .filter(|(id, entry)| chat_model(id, entry) && (visible.is_empty() || selectable.contains(*id)))
-        .map(|(id, entry)| Offered {
-            id: id.clone(),
-            name: format!("{} (Antigravity)", entry["displayName"].as_str().unwrap_or(id)),
-            context: entry["maxTokens"].as_u64().unwrap_or(1_048_576),
-            output: entry["maxOutputTokens"].as_u64().unwrap_or(65_536),
-            images: entry["supportsImages"] != false,
-            thinking: entry["supportsThinking"] == true,
-        })
+        .flat_map(|models| models.keys())
+        .map(String::as_str)
         .collect()
 }
 
+/// `gemini-4-neon-xhigh` is `gemini-4-neon` at `xhigh`.
+fn split_level(id: &str) -> (&str, Option<&'static str>) {
+    LEVELS
+        .into_iter()
+        .find_map(|level| Some((id.strip_suffix(level)?.strip_suffix('-')?, Some(level))))
+        .unwrap_or((id, None))
+}
+
+/// The group's own name, else the entry's without its ` (High)`.
+fn group_name(answer: &Value, base: &str, entry: &Value, leveled: bool) -> String {
+    if let Some(name) = answer["groupedModels"][base]["displayName"].as_str() {
+        return name.into();
+    }
+    let name = entry["displayName"].as_str().unwrap_or(base);
+    let plain = name.rsplit_once(" (").map(|(plain, _)| plain).filter(|_| leveled);
+
+    plain.unwrap_or(name).into()
+}
+
 /// Gemini models only: Claude and GPT-OSS through Antigravity take another request shape, and image models,
-/// tier routers and disabled entries are not chat models.
+/// tier routers, orchestrators and disabled entries are not chat models.
 fn chat_model(id: &str, entry: &Value) -> bool {
-    id.starts_with("gemini-")
-        && !id.contains("image")
-        && !id.ends_with("-disabled")
-        && !id.ends_with("-tiered")
+    entry.is_object()
+        && id.starts_with("gemini-")
+        && !["image", "tiered", "orchestrator"].iter().any(|word| id.contains(word))
         && entry["disabled"] != true
         && entry["selectable"] != false
 }
 
 /// The catalog entry for an offered model: prices and family from the Gemini model it is, the rest from the list.
 fn model(offer: &Offered, known: &BTreeMap<String, Model>) -> Model {
-    let base = ["-minimal", "-low", "-medium", "-high"]
-        .iter()
-        .find_map(|tier| offer.id.strip_suffix(tier))
-        .unwrap_or(&offer.id);
-    let like = known.get(&offer.id).or_else(|| known.get(base));
+    let like = known.get(&offer.id);
+    let variants = offer.levels.iter().map(|level| Variant {
+        name: level.clone(),
+        reasoning: Reasoning::Effort { level: level.clone() },
+    });
 
     Model {
         id: format!("{PREFIX}{}", offer.id),
@@ -201,7 +242,7 @@ fn model(offer: &Offered, known: &BTreeMap<String, Model>) -> Model {
         cost: like.map(|like| like.cost.clone()).unwrap_or_default(),
         profile: ToolProfile::Edit,
         prompt: PromptFamily::Gemini,
-        variants: Vec::new(),
+        variants: variants.collect(),
         mode: None,
         effort_updates: false,
         claude: Default::default(),

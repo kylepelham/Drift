@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::models::{Inventory, offered};
 use super::wire::{envelope, refused, schema, stream_at};
 use super::*;
-use crate::llm::catalog::Catalog;
+use crate::llm::catalog::{Catalog, Reasoning};
 use crate::llm::tests::request;
 use crate::llm::{Chunk, Error, Request, ToolSpec};
 
@@ -246,8 +246,14 @@ fn tool_request(model: &str) -> Request {
 }
 
 #[test]
-fn the_envelope_names_the_backend_model_and_carries_the_gemini_body() {
-    let sent = envelope(&tool_request("antigravity-gemini-3-pro-high"), "proj-1");
+fn the_envelope_names_the_backend_model_at_the_chosen_level_and_carries_the_gemini_body() {
+    let sent = envelope(
+        &Request {
+            reasoning: Some(Reasoning::Effort { level: "high".into() }),
+            ..tool_request("antigravity-gemini-3-pro")
+        },
+        "proj-1",
+    );
 
     assert_eq!(sent["project"], "proj-1");
     assert_eq!(sent["model"], "gemini-3-pro-high");
@@ -269,21 +275,33 @@ fn the_envelope_names_the_backend_model_and_carries_the_gemini_body() {
 }
 
 #[test]
-fn a_model_without_a_tier_or_before_gemini_3_names_no_level() {
-    for model in ["antigravity-gemini-3-flash", "antigravity-gemini-2.5-pro-high"] {
+fn a_level_gemini_does_not_name_or_a_model_before_gemini_3_asks_only_for_thoughts() {
+    for (model, level, backend) in [
+        ("antigravity-gemini-4-neon", "xhigh", "gemini-4-neon-xhigh"),
+        ("antigravity-gemini-2.5-pro", "high", "gemini-2.5-pro-high"),
+    ] {
         let sent = envelope(
             &Request {
-                show_thinking: true,
+                reasoning: Some(Reasoning::Effort { level: level.into() }),
                 ..tool_request(model)
             },
             "p",
         );
+        assert_eq!(sent["model"], backend);
         assert_eq!(
             sent["request"]["generationConfig"]["thinkingConfig"],
             json!({ "includeThoughts": true }),
             "{model}"
         );
     }
+}
+
+#[test]
+fn a_request_without_tools_such_as_a_title_is_wrapped_too() {
+    let sent = envelope(&request(), "p");
+
+    assert!(sent["request"].get("tools").is_none());
+    assert_eq!(sent["model"], "claude-sonnet-4-5");
 }
 
 #[test]
@@ -409,32 +427,55 @@ fn spent_quota_says_when_it_frees_and_a_bare_429_is_not_retried() {
 fn model_list() -> Value {
     json!({
         "models": {
-            "gemini-3-pro-high": { "displayName": "Gemini 3 Pro (High)", "maxTokens": 1000000, "maxOutputTokens": 65535, "supportsThinking": true },
-            "gemini-3-pro-low": { "displayName": "Gemini 3 Pro (Low)", "supportsImages": false },
-            "gemini-3-pro-image": { "displayName": "Image" },
-            "gemini-2.5-flash-lite": { "displayName": "Retired alias" },
+            "gemini-4-neon-high": { "displayName": "Gemini 4 Neon (High)", "maxTokens": 1000000, "maxOutputTokens": 262144, "supportsThinking": true },
+            "gemini-4-neon-xhigh": { "displayName": "Gemini 4 Neon (XHigh)", "supportsThinking": true },
+            "gemini-4-neon-low": { "displayName": "Gemini 4 Neon (Low)", "supportsThinking": true },
+            "gemini-4-hydrogen-tiered-high": { "displayName": "Gemini 4 Hydrogen (High)" },
+            "gemini-3.8-flash-high": { "displayName": "Gemini 3.8 Flash (High)", "supportsImages": false },
+            "gemini-3.5-flash-lite": { "displayName": "Gemini 3.5 Flash Lite" },
+            "gemini-pro-orchestrator": { "displayName": "Orchestrator (Carbon)" },
+            "gemini-3.1-flash-image": { "displayName": "Image" },
             "gemini-3-flash": { "displayName": "Off", "disabled": true },
-            "claude-opus-4-6-thinking": { "displayName": "Claude" },
+            "claude-opus-5-5-high": { "displayName": "Claude Opus 5.5 (High)" },
         },
-        "agentModelSorts": [{ "groups": [{ "modelIds": ["gemini-3-pro-high", "gemini-3-flash", "claude-opus-4-6-thinking"] }] }],
-        "tieredModelIds": { "gemini-3-pro": ["gemini-3-pro-low", "gemini-3-pro-high"] },
+        "agentModelSorts": [{ "groups": [{ "modelIds": [
+            "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-low", "gemini-pro-orchestrator",
+            "gemini-3.8-flash-high", "gemini-3-flash", "claude-opus-5-5-high",
+        ] }] }],
+        "tieredModelIds": { "flashLite": ["gemini-3.5-flash-lite"], "pro": ["gemini-4-hydrogen-tiered-high"] },
+        "groupedModels": { "gemini-4-neon": { "displayName": "Gemini 4 Neon" } },
     })
 }
 
 #[test]
-fn only_selectable_gemini_chat_models_are_offered() {
-    let mut ids: Vec<String> = offered(&model_list()).into_iter().map(|offer| offer.id).collect();
-    ids.sort();
+fn the_picker_models_are_offered_once_each_with_their_levels_in_order() {
+    let offers = offered(&model_list());
 
-    assert_eq!(ids, ["gemini-3-pro-high", "gemini-3-pro-low"]);
-    let high = offered(&model_list())
-        .into_iter()
-        .find(|offer| offer.id == "gemini-3-pro-high")
-        .unwrap();
-    assert_eq!(high.name, "Gemini 3 Pro (High) (Antigravity)");
+    let listed: Vec<(&str, &str, Vec<&str>)> = offers
+        .iter()
+        .map(|offer| {
+            (
+                offer.id.as_str(),
+                offer.name.as_str(),
+                offer.levels.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
     assert_eq!(
-        (high.context, high.output, high.thinking, high.images),
-        (1_000_000, 65_535, true, true)
+        listed,
+        [
+            ("gemini-4-neon", "Gemini 4 Neon", vec!["low", "high", "xhigh"]),
+            ("gemini-3.8-flash", "Gemini 3.8 Flash", vec!["high"]),
+        ]
+    );
+    assert_eq!(
+        (
+            offers[0].context,
+            offers[0].output,
+            offers[0].thinking,
+            offers[1].images
+        ),
+        (1_000_000, 262_144, true, false)
     );
 }
 
@@ -468,10 +509,14 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     let own = google.models.len();
     Inventory::new(&dir).apply(&mut google, false);
     assert_eq!(google.models.len(), own + 2);
-    let high = &google.models["antigravity-gemini-3-pro-high"];
-    assert_eq!(high.prompt, crate::llm::catalog::PromptFamily::Gemini);
-    assert!(high.variants.is_empty() && high.reasoning);
-    assert!(!google.models["antigravity-gemini-3-pro-low"].attachment);
+    let neon = &google.models["antigravity-gemini-4-neon"];
+    assert_eq!(neon.prompt, crate::llm::catalog::PromptFamily::Gemini);
+    let levels: Vec<&str> = neon.variants.iter().map(|variant| variant.name.as_str()).collect();
+    assert_eq!(levels, ["low", "high", "xhigh"]);
+    assert_eq!(
+        crate::llm::catalog::default_reasoning("google", neon),
+        Some(Reasoning::Effort { level: "high".into() })
+    );
 
     inventory.apply(&mut google, true);
     assert!(google.models.keys().all(|id| id.starts_with("antigravity-")));

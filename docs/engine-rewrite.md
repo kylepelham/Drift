@@ -2152,9 +2152,11 @@ code until he picks.
   `loadCodeAssist` (and `onboardUser` for its default tier when it has no project) on
   `daily-cloudcode-pa`. The Cloud Code project is the credential's `account` and survives refreshes.
   - Models: the sign-in's `fetchAvailableModels` list, as Antigravity's picker shows it
-    (`agentModelSorts` and `tieredModelIds`), Gemini only: Claude and GPT-OSS there take another
-    request shape and are not offered. Each is `google/antigravity-<backend id>`, priced and
-    grouped as the Gemini model it is. The list is kept in `antigravity-models.json`, fetched at
+    (`agentModelSorts`, named by `groupedModels`), Gemini only: Claude and GPT-OSS there take
+    another request shape, and tier routers, orchestrators and image models are not chat models.
+    Each backend id's level suffix (`gemini-4-neon-xhigh`) is a variant of one model,
+    `google/antigravity-gemini-4-neon`, which runs at `high` unless picked otherwise; the request
+    puts the level back on the id. The list is kept in `antigravity-models-2.json`, fetched at
     sign-in and hourly; with only sign-ins on Google, the catalog shows only these.
   - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
   - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
