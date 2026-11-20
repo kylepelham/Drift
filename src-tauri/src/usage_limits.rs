@@ -555,30 +555,28 @@ fn copilot(body: &Value) -> Vec<UsageWindow> {
         .collect()
 }
 
-/// Antigravity's Gemini models draw on a quota that refills five hours after it is first used; each distinct one
-/// among the models its picker lists is a window. A spent quota omits its zero `remainingFraction`.
+/// Antigravity's quota summary: the Gemini group's 5-hour and weekly limits. Claude and GPT through Antigravity
+/// have their own group, which Drift does not use.
 fn antigravity(body: &Value) -> Vec<UsageWindow> {
-    let picker = body["agentModelSorts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
-        .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .filter(|id| id.starts_with("gemini-"));
+    let groups = body["groups"].as_array().into_iter().flatten();
+    let buckets = groups.flat_map(|group| group["buckets"].as_array().into_iter().flatten());
 
-    let mut windows: Vec<UsageWindow> = Vec::new();
-    for id in picker {
-        let quota = &body["models"][id]["quotaInfo"];
-        let Some(resets_at) = timestamp(&quota["resetTime"]) else {
-            continue;
-        };
-        let used = (1.0 - quota["remainingFraction"].as_f64().unwrap_or(0.0)) * 100.0;
-        let window = window(WindowKind::Session, None, used, Some(resets_at));
-        if !windows.contains(&window) {
-            windows.push(window);
-        }
-    }
+    let mut windows: Vec<UsageWindow> = buckets
+        .filter(|bucket| {
+            text(bucket, "bucketId").is_some_and(|id| id.starts_with("gemini-")) && bucket["disabled"] != true
+        })
+        .filter_map(|bucket| {
+            let kind = match bucket["window"].as_str()? {
+                "5h" => WindowKind::Session,
+                "weekly" => WindowKind::Weekly,
+                _ => return None,
+            };
+            // A spent limit leaves out its zero remainingFraction.
+            let used = (1.0 - bucket["remainingFraction"].as_f64().unwrap_or(0.0)) * 100.0;
+            Some(window(kind, None, used, timestamp(&bucket["resetTime"])))
+        })
+        .collect();
+    windows.sort_by_key(|window| window.kind != WindowKind::Session);
 
     windows
 }
@@ -655,7 +653,7 @@ async fn account_usage(
     let usage = match lookup(source, credential)? {
         Lookup::Expired => Some(signed_out(UsageStatus::Expired)),
         Lookup::Fetch(request) => fetch(client, source, request).await.ok(),
-        Lookup::Antigravity(credential) => drift_engine::llm::antigravity::available_models(client, &credential)
+        Lookup::Antigravity(credential) => drift_engine::llm::antigravity::quota_summary(client, &credential)
             .await
             .map(|body| parse(source, &body, now_ms())),
     };

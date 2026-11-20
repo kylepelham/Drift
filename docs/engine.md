@@ -170,12 +170,12 @@ limits, one block per account under the provider when it has several (its label,
 | `kimi-code-plan-global`, `kimi-code-plan-cn` | Kimi Code key | `api.kimi.ai/coding/v1/usages` (`api.kimi.com` for China) | 5-hour, weekly, monthly |
 | `minimax-coding-plan`, `minimax-cn-coding-plan` | Token Plan key | `api.minimax.io/v1/token_plan/remains` (`api.minimaxi.com` for China) | 5-hour and weekly, text lane only |
 | `github-copilot` | GitHub OAuth | `api.github.com/copilot_internal/user` | monthly premium requests and chat |
-| `google` | Google AI Pro/Ultra (Antigravity) OAuth | `daily-cloudcode-pa` `fetchAvailableModels` (POST, as Antigravity asks) | 5-hour quota the picker's Gemini models share |
+| `google` | Google AI Pro/Ultra (Antigravity) OAuth | `daily-cloudcode-pa` `v1internal:retrieveUserQuotaSummary` (POST `{project}`) | the Gemini group's 5-hour and weekly limits |
 
 These are private product endpoints, so response shapes can change without notice. The
 Anthropic, OpenAI, and z.ai parsers were checked against live responses on 2026-09-28, and the
-Antigravity one against Antigravity 2.33.1's own on 2026-11-20 (each model's `quotaInfo`; a spent
-quota omits its zero `remainingFraction`). The
+Antigravity one against a live summary on 2026-11-20 (buckets `gemini-5h` and `gemini-weekly`; a
+spent one omits its zero `remainingFraction`; Claude and GPT have their own `3p-*` group). The
 other parsers follow CodexBar's source and fixtures. API keys for Anthropic and OpenAI
 have no plan windows, so no section is shown for them. MiniMax reports what is left of each model
 lane (`current_interval_usage_count` is the remaining count, as CodexBar reads it); only the text

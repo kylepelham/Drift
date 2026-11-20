@@ -422,19 +422,21 @@ fn timestamps_accept_every_shape_providers_send() {
 }
 
 #[test]
-fn antigravity_shows_each_quota_its_gemini_models_share_once_and_a_spent_one_as_full() {
-    let pool = json!({ "remainingFraction": 0.75, "resetTime": "2026-09-30T12:00:00Z" });
+fn antigravity_shows_the_gemini_groups_five_hour_and_weekly_limits_and_a_spent_one_as_full() {
     let body = json!({
-        "models": {
-            "gemini-4-neon-high": { "quotaInfo": pool },
-            "gemini-4-neon-low": { "quotaInfo": pool },
-            "gemini-3.8-flash-high": { "quotaInfo": { "resetTime": "2026-09-30T13:00:00Z" } },
-            "claude-opus-5-5-high": { "quotaInfo": { "remainingFraction": 0.1, "resetTime": "2026-09-30T14:00:00Z" } },
-            "gemini-3.1-flash-image": { "quotaInfo": { "remainingFraction": 0.2, "resetTime": "2026-09-30T15:00:00Z" } },
-        },
-        "agentModelSorts": [{ "groups": [{ "modelIds": [
-            "gemini-4-neon-high", "gemini-4-neon-low", "gemini-3.8-flash-high", "claude-opus-5-5-high",
-        ] }] }],
+        "groups": [
+            {
+                "displayName": "Gemini Models",
+                "buckets": [
+                    { "bucketId": "gemini-weekly", "window": "weekly", "resetTime": "2026-09-30T12:00:00Z", "remainingFraction": 0.75 },
+                    { "bucketId": "gemini-5h", "window": "5h", "resetTime": "2026-09-30T13:00:00Z" },
+                ],
+            },
+            {
+                "displayName": "Claude and GPT models",
+                "buckets": [{ "bucketId": "3p-5h", "window": "5h", "remainingFraction": 0.1 }],
+            },
+        ],
     });
 
     assert_eq!(
@@ -443,14 +445,14 @@ fn antigravity_shows_each_quota_its_gemini_models_share_once_and_a_spent_one_as_
             (
                 WindowKind::Session,
                 None,
-                25.0,
-                timestamp(&json!("2026-09-30T12:00:00Z"))
-            ),
-            (
-                WindowKind::Session,
-                None,
                 100.0,
                 timestamp(&json!("2026-09-30T13:00:00Z"))
+            ),
+            (
+                WindowKind::Weekly,
+                None,
+                25.0,
+                timestamp(&json!("2026-09-30T12:00:00Z"))
             ),
         ]
     );

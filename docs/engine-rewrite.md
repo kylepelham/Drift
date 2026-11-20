@@ -2159,8 +2159,9 @@ code until he picks.
     puts the level back on the id. The list is kept in `antigravity-models-2.json`, fetched at
     sign-in and hourly; with only sign-ins on Google, the catalog shows only these.
   - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
-  - Usage: the same model list carries each model's `quotaInfo`; the picker's Gemini models share
-    one pool that refills five hours after first use, shown as the account's session window.
+  - Usage: `retrieveUserQuotaSummary` groups models that share a 5-hour and a weekly limit; the
+    Gemini group's two are the account's session and weekly windows. (Each model's `quotaInfo` in
+    the model list carries only the 5-hour one.)
   - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
     "agent", userAgent: "antigravity", requestId}`, Antigravity's own system preamble first, tool
     schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types, every
