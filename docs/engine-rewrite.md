@@ -2161,8 +2161,8 @@ code until he picks.
   - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
   - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
     "agent", userAgent: "antigravity", requestId}`, Antigravity's own system preamble first, tool
-    schemas in Cloud Code's dialect (upper-case types, no `$ref`, `default`, `additionalProperties`
-    and the like), `thinkingLevel` from the id's tier on Gemini 3 and later, and the hub's
+    schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types, every
+    schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds), `thinkingLevel` from the id's tier on Gemini 3 and later, and the hub's
     `User-Agent` for the release its update manifest names. Events arrive wrapped in `response`.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare

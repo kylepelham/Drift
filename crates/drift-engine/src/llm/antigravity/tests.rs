@@ -237,7 +237,10 @@ fn tool_request(model: &str) -> Request {
                     "default": { "type": ["integer", "null"] },
                     "mode": { "enum": ["a", 1] },
                     "lines": { "type": "array" },
+                    "count": { "type": "integer", "exclusiveMinimum": 0, "format": "uint32", "examples": [1] },
+                    "pick": { "oneOf": [{ "const": "a" }, { "type": "number", "exclusiveMaximum": true }] },
                 },
+                "allOf": [{ "properties": { "extra": { "type": "boolean" } }, "required": ["extra"] }],
                 "required": ["path", "missing"],
             }),
         }],
@@ -317,8 +320,11 @@ fn schemas_lose_what_cloud_code_rejects_and_keep_parameter_names() {
                 "default": { "type": "INTEGER", "nullable": true },
                 "mode": { "type": "STRING", "enum": ["a", "1"] },
                 "lines": { "type": "ARRAY", "items": { "type": "STRING" } },
+                "count": { "type": "INTEGER", "minimum": 0 },
+                "pick": { "anyOf": [{ "type": "STRING", "enum": ["a"] }, { "type": "NUMBER" }] },
+                "extra": { "type": "BOOLEAN" },
             },
-            "required": ["path"],
+            "required": ["path", "extra"],
         })
     );
 }
@@ -521,4 +527,29 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     inventory.apply(&mut google, true);
     assert!(google.models.keys().all(|id| id.starts_with("antigravity-")));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn untyped_and_null_schemas_still_name_a_type() {
+    let cleaned = schema(&json!({
+        "type": "object",
+        "properties": {
+            "any": {},
+            "nothing": { "type": "null" },
+            "maybe": { "anyOf": [{ "type": "integer", "exclusiveMinimum": 0 }, { "type": "null" }] },
+            "either": { "anyOf": [{ "type": "string" }, { "type": "boolean" }] },
+            "nested": { "properties": { "deep": { "$ref": "#/$defs/x" } } },
+        },
+    }));
+
+    assert_eq!(
+        cleaned["properties"],
+        json!({
+            "any": { "type": "STRING" },
+            "nothing": { "type": "STRING", "nullable": true },
+            "maybe": { "type": "INTEGER", "minimum": 0, "nullable": true },
+            "either": { "anyOf": [{ "type": "STRING" }, { "type": "BOOLEAN" }] },
+            "nested": { "type": "OBJECT", "properties": { "deep": { "type": "STRING" } } },
+        })
+    );
 }

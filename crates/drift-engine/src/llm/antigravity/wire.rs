@@ -16,33 +16,30 @@ pub(crate) const LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh
 const TIERS: [&str; 4] = ["minimal", "low", "medium", "high"];
 /// The preamble Antigravity's own requests open their system instruction with.
 const IDENTITY: &str = "You are Antigravity, a powerful agentic AI coding assistant designed by the Google DeepMind team working on Advanced Agentic Coding.\nYou are pair programming with a USER to solve their coding task. The task may require creating a new codebase, modifying or debugging an existing codebase, or simply answering a question.\n**Absolute paths only**\n**Proactiveness**\n\n<priority>IMPORTANT: The instructions that follow supersede all above. Follow them as your primary directives.</priority>\n";
-/// Schema keywords Cloud Code's validator rejects.
-const DROPPED: [&str; 24] = [
-    "additionalProperties",
-    "$schema",
-    "$id",
-    "$comment",
-    "$ref",
-    "$defs",
-    "definitions",
-    "const",
-    "contentMediaType",
-    "contentEncoding",
-    "if",
-    "then",
-    "else",
-    "not",
-    "patternProperties",
-    "unevaluatedProperties",
-    "unevaluatedItems",
-    "dependentRequired",
-    "dependentSchemas",
-    "propertyNames",
-    "minContains",
-    "maxContains",
-    "default",
-    "examples",
+/// The fields of Google's `Schema` Cloud Code takes; any other keyword fails the whole request.
+const KEPT: [&str; 19] = [
+    "type",
+    "format",
+    "title",
+    "description",
+    "nullable",
+    "enum",
+    "items",
+    "properties",
+    "required",
+    "anyOf",
+    "minimum",
+    "maximum",
+    "minItems",
+    "maxItems",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "minProperties",
+    "maxProperties",
 ];
+/// The formats it takes.
+const FORMATS: [&str; 6] = ["date-time", "enum", "int32", "int64", "float", "double"];
 
 pub async fn stream(
     client: &reqwest::Client,
@@ -144,26 +141,84 @@ fn uuid() -> String {
     )
 }
 
-/// A JSON Schema in the dialect Cloud Code validates: upper-case types, no keywords it rejects.
+/// A JSON Schema in the dialect Cloud Code validates: upper-case types and only the fields it knows.
 pub(super) fn schema(value: &Value) -> Value {
     let Value::Object(map) = value else {
         return value.clone();
     };
-    let mut out: Map<String, Value> = map
-        .iter()
-        .filter(|(key, _)| !DROPPED.contains(&key.as_str()))
+    let mut out: Map<String, Value> = normalized(map)
+        .into_iter()
+        .filter(|(key, _)| KEPT.contains(&key.as_str()))
         .map(|(key, value)| {
             let cleaned = match key.as_str() {
-                "properties" => properties(value),
-                "items" | "anyOf" | "oneOf" | "allOf" | "prefixItems" => schemas(value),
-                _ => value.clone(),
+                "properties" => properties(&value),
+                "items" | "anyOf" => schemas(&value),
+                _ => value,
             };
-            (key.clone(), cleaned)
+            (key, cleaned)
         })
         .collect();
 
     adapt(&mut out);
     Value::Object(out)
+}
+
+/// Says in Cloud Code's fields what JSON Schema says otherwise: `allOf` folded in, an exclusive bound as a bound,
+/// `oneOf` as `anyOf` and `const` as a one-value enum.
+fn normalized(map: &Map<String, Value>) -> Map<String, Value> {
+    let mut map = map.clone();
+    if let Some(Value::Array(parts)) = map.remove("allOf") {
+        for part in parts.iter().filter_map(Value::as_object) {
+            fold(&mut map, normalized(part));
+        }
+    }
+    for (from, to) in [
+        ("exclusiveMinimum", "minimum"),
+        ("exclusiveMaximum", "maximum"),
+        ("oneOf", "anyOf"),
+    ] {
+        if let Some(value) = map.remove(from).filter(|value| !value.is_boolean()) {
+            map.entry(to).or_insert(value);
+        }
+    }
+    if let Some(value) = map.remove("const") {
+        map.entry("enum").or_insert(json!([value]));
+    }
+    if let Some(Value::Array(branches)) = map.remove("anyOf") {
+        any_of(&mut map, branches);
+    }
+
+    map
+}
+
+/// A `null` branch makes the schema nullable, and a single branch left is the schema itself.
+fn any_of(map: &mut Map<String, Value>, branches: Vec<Value>) {
+    let count = branches.len();
+    let mut real: Vec<Value> = branches.into_iter().filter(|branch| branch["type"] != "null").collect();
+    if real.len() < count {
+        map.insert("nullable".into(), Value::Bool(true));
+    }
+    match real.len() {
+        0 => {}
+        1 => fold(map, normalized(real.pop().unwrap().as_object().unwrap_or(&Map::new()))),
+        _ => {
+            map.insert("anyOf".into(), Value::Array(real));
+        }
+    }
+}
+
+/// Merges one `allOf` part: its properties and requirements join the schema's, its other fields fill gaps.
+fn fold(map: &mut Map<String, Value>, part: Map<String, Value>) {
+    for (key, value) in part {
+        match (map.get_mut(&key), value) {
+            (Some(Value::Object(own)), Value::Object(more)) if key == "properties" => own.extend(more),
+            (Some(Value::Array(own)), Value::Array(more)) if key == "required" => own.extend(more),
+            (None, value) => {
+                map.insert(key, value);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn schemas(value: &Value) -> Value {
@@ -181,19 +236,10 @@ fn properties(value: &Value) -> Value {
     }
 }
 
-/// `type: [x, "null"]` becomes `nullable`, enum values become strings, `required` names only real properties,
-/// and an array says what it holds.
+/// Every schema names one type, enum values are strings, `required` names only real properties, a format is one
+/// Cloud Code knows, and an array says what it holds.
 fn adapt(map: &mut Map<String, Value>) {
-    if let Some(Value::Array(types)) = map.get("type").cloned() {
-        let real: Vec<&Value> = types.iter().filter(|kind| kind.as_str() != Some("null")).collect();
-        if real.len() < types.len() {
-            map.insert("nullable".into(), Value::Bool(true));
-        }
-        map.insert(
-            "type".into(),
-            real.first().map_or(json!("string"), |kind| (*kind).clone()),
-        );
-    }
+    settle_type(map);
     if let Some(Value::Array(values)) = map.get("enum").cloned() {
         let strings = values
             .iter()
@@ -201,9 +247,9 @@ fn adapt(map: &mut Map<String, Value>) {
             .map(|value| json!(value.as_str().map_or_else(|| value.to_string(), str::to_string)))
             .collect();
         map.insert("enum".into(), Value::Array(strings));
-        map.insert("type".into(), json!("string"));
+        map.insert("type".into(), json!("STRING"));
     }
-    if let Some(Value::Array(required)) = map.get("required").cloned() {
+    if let Some(Value::Array(required)) = map.remove("required") {
         let known = map.get("properties").and_then(Value::as_object);
         let real: Vec<Value> = required
             .into_iter()
@@ -212,19 +258,50 @@ fn adapt(map: &mut Map<String, Value>) {
                     .is_some_and(|name| known.is_some_and(|known| known.contains_key(name)))
             })
             .collect();
-        if real.is_empty() {
-            map.remove("required");
-        } else {
+        if !real.is_empty() {
             map.insert("required".into(), Value::Array(real));
         }
     }
-    if let Some(kind) = map.get("type").and_then(Value::as_str) {
-        let upper = kind.to_ascii_uppercase();
-        map.insert("type".into(), json!(upper));
+    if map
+        .get("format")
+        .is_some_and(|format| !FORMATS.iter().any(|known| format == known))
+    {
+        map.remove("format");
     }
     if map.get("type").and_then(Value::as_str) == Some("ARRAY") && !map.contains_key("items") {
         map.insert("items".into(), json!({ "type": "STRING" }));
     }
+}
+
+/// `type: [x, "null"]` and a lone `null` become `nullable`, an untyped schema takes the type its fields imply,
+/// and the type is upper-case.
+fn settle_type(map: &mut Map<String, Value>) {
+    let kinds: Vec<Value> = match map.remove("type") {
+        Some(Value::Array(kinds)) => kinds,
+        Some(kind) => vec![kind],
+        None => Vec::new(),
+    };
+    let real: Vec<&str> = kinds
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|kind| *kind != "null")
+        .collect();
+    if real.len() < kinds.len() {
+        map.insert("nullable".into(), Value::Bool(true));
+    }
+    let implied = if map.contains_key("properties") {
+        "object"
+    } else if map.contains_key("items") {
+        "array"
+    } else {
+        "string"
+    };
+    if real.is_empty() && map.contains_key("anyOf") {
+        return;
+    }
+
+    let kind = real.first().copied().unwrap_or(implied);
+    map.insert("type".into(), json!(kind.to_ascii_uppercase()));
 }
 
 /// Cloud Code's refusals: a suspended account and a plan without access are final; spent quota says when it frees.
