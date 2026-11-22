@@ -298,6 +298,8 @@ struct StreamState {
     called_tools: bool,
     /// Call ids this reply used; Gemini can repeat one, and each call needs its own.
     call_ids: HashSet<String>,
+    /// Google's filter answered in the model's place; nothing after it is the model's.
+    filtered: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -320,7 +322,13 @@ impl StreamState {
         let mut out = Vec::new();
         let candidate = &value["candidates"][0];
         for part in candidate["content"]["parts"].as_array().into_iter().flatten() {
+            if self.filtered {
+                break;
+            }
             out.extend(self.part(part));
+        }
+        if self.filtered {
+            return Ok(out);
         }
         out.extend(usage(&value["usageMetadata"]));
         out.extend(blocked(&value["promptFeedback"]));
@@ -362,6 +370,12 @@ impl StreamState {
         } else {
             Open::Text
         };
+        if kind == Open::Text && self.open != Some(Open::Text) && text.starts_with(FILTERED) {
+            self.filtered = true;
+            out.extend(self.close());
+            out.extend(filter_refusal(text));
+            return out;
+        }
         if self.open != Some(kind) || signature.is_some() {
             out.extend(self.close());
             out.push(if kind == Open::Thought {
@@ -433,6 +447,34 @@ fn usage(usage: &Value) -> Option<Chunk> {
 }
 
 /// A prompt Gemini's safety filter blocked comes with no candidate at all, only this feedback.
+/// Cloud Code's filter answers in the model's place with this text, then ends the stream without a finish reason.
+const FILTERED: &str = "This request was blocked by Gemini";
+
+/// The filter's words as the refusal's explanation, its Markdown links as their text.
+fn filter_refusal(text: &str) -> Vec<Chunk> {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let Some((label, after)) = rest[open + 1..].split_once("](") else {
+            break;
+        };
+        let Some(close) = after.find(')') else {
+            break;
+        };
+        plain.push_str(&rest[..open]);
+        plain.push_str(label);
+        rest = &after[close + 1..];
+    }
+    plain.push_str(rest);
+    let refusal = Refusal {
+        category: None,
+        explanation: Some(plain.trim().to_string()),
+        model: None,
+    };
+
+    vec![Chunk::Refusal(refusal), Chunk::Stop(StopReason::Refused)]
+}
+
 fn blocked(feedback: &Value) -> Vec<Chunk> {
     let Some(reason) = feedback["blockReason"].as_str() else {
         return Vec::new();

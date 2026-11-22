@@ -2683,7 +2683,9 @@ Settled after the first external review of M1; each has a regression test.
   report. The repaired input is what runs, what plugins see, what is stored and what later
   requests replay, and a read started while the reply streams starts on it too.
 - A reply the provider's safety filter ended (Anthropic `refusal`, Chat Completions and OpenAI
-  `content_filter`, Gemini `SAFETY` and its kin) runs none of its calls and stays `done` with
+  `content_filter`, Gemini `SAFETY` and its kin, and Cloud Code's filter, which answers for an
+  Antigravity model with a "This request was blocked by Gemini's filters" text part and ends the
+  stream with no finish reason) runs none of its calls and stays `done` with
   `error: "The provider's safety filter ended the reply."`; the UI shows it with finish
   `content-filter`, so a refusal with no text never ends in silence. The calls' results, which
   later requests replay, say only that the reply stopped early and to rephrase the request.

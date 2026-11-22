@@ -452,3 +452,42 @@ fn an_invalid_api_key_is_refused_credentials() {
         Error::Api { .. }
     ));
 }
+
+#[test]
+fn the_filter_answering_in_the_models_place_is_a_refusal_and_nothing_after_it_is_kept() {
+    let mut state = StreamState::default();
+    let filtered = json!({ "response": { "candidates": [{ "content": { "parts": [
+        { "text": "This request was blocked by Gemini's filters. You can [send feedback](https://example.com/f) or read [our policies](https://example.com/p)." },
+        { "text": "more" },
+    ] } }] } });
+
+    let chunks = state.chunks(&filtered.to_string()).unwrap();
+    assert_eq!(
+        chunks,
+        [
+            Chunk::Refusal(Refusal {
+                category: None,
+                explanation: Some(
+                    "This request was blocked by Gemini's filters. You can send feedback or read our policies.".into()
+                ),
+                model: None,
+            }),
+            Chunk::Stop(StopReason::Refused),
+        ]
+    );
+    let after = json!({ "candidates": [{ "content": { "parts": [{ "text": "x" }] }, "finishReason": "STOP" }] });
+    assert!(state.chunks(&after.to_string()).unwrap().is_empty());
+
+    let quoted = json!({ "candidates": [{ "content": { "parts": [
+        { "text": "Your log says: " },
+        { "text": "This request was blocked by Gemini's filters." },
+    ] } }] });
+    let mut model = StreamState::default();
+    assert!(
+        !model
+            .chunks(&quoted.to_string())
+            .unwrap()
+            .iter()
+            .any(|chunk| matches!(chunk, Chunk::Refusal(_)))
+    );
+}
