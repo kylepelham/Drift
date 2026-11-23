@@ -81,6 +81,7 @@ export function createActions(
     workspaces: () => WorkspaceIndex,
 ) {
     const transcriptRequests = new Map<string, Promise<boolean>>();
+    const olderRequests = new Map<string, Promise<boolean>>();
     const reconciliations = new Map<string, Promise<void>>();
     const reconciliationWanted = new Set<string>();
     /**
@@ -270,27 +271,37 @@ export function createActions(
     }
 
     async function loadOlder(id: string) {
+        const active = olderRequests.get(id);
+        if (active) return active;
+
         const cursor = state.cursors[id];
         if (!cursor) return false;
 
-        const older = await requireClient().messages(id, { before: cursor, limit: pageSize });
-        const sorted = interruptStaleTools(
-            entries(older).sort(compareMessages),
-            state.liveTools,
-            t("drift.message.interrupted"),
-        );
-        set(
-            produce((draft) => {
-                const existing = new Set((draft.transcripts[id] ?? []).map((entry) => entry.info.id));
-                draft.transcripts[id] = [
-                    ...sorted.filter((entry) => !existing.has(entry.info.id)),
-                    ...(draft.transcripts[id] ?? []),
-                ];
-            }),
-        );
-        set("cursors", id, older.length === pageSize ? older[0]!.id : null);
+        const request = (async () => {
+            const older = await requireClient().messages(id, { before: cursor, limit: pageSize });
+            const sorted = interruptStaleTools(
+                entries(older).sort(compareMessages),
+                state.liveTools,
+                t("drift.message.interrupted"),
+            );
+            set(
+                produce((draft) => {
+                    const existing = new Set((draft.transcripts[id] ?? []).map((entry) => entry.info.id));
+                    draft.transcripts[id] = [
+                        ...sorted.filter((entry) => !existing.has(entry.info.id)),
+                        ...(draft.transcripts[id] ?? []),
+                    ];
+                }),
+            );
+            set("cursors", id, older.length === pageSize ? older[0]!.id : null);
 
-        return sorted.length > 0;
+            return sorted.length > 0;
+        })().finally(() => {
+            if (olderRequests.get(id) === request) olderRequests.delete(id);
+        });
+        olderRequests.set(id, request);
+
+        return request;
     }
 
     /** Every page of a listing; a truncated snapshot would purge sessions it never saw. */

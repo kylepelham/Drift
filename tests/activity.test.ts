@@ -1245,3 +1245,53 @@ test("an instruction update names its sources in the user's language, an MCP ser
     const parts = await Bun.file(new URL("../src/ui/parts.tsx", import.meta.url)).text();
     expect(parts).toContainCode('case "instruction_update":');
 });
+
+test("tracked prepend anchors survive group merges and compensate unconsumed user scroll", async () => {
+    const { anchorDrift, captureTrackedAnchor, estimatedTimelineRow, offsetShift, shiftAnchor } =
+        await import("../src/ui/timeline-virtual");
+
+    const before = [{ info: { id: "m1" } }, { info: { id: "m2" } }, { info: { id: "m3" } }];
+    const beforeOffsets = [0, 40, 120, 300];
+    const tracked = captureTrackedAnchor(before, beforeOffsets, 0);
+    expect(tracked).toEqual([
+        { id: "m1", offset: 0 },
+        { id: "m2", offset: 40 },
+        { id: "m3", offset: 120 },
+    ]);
+
+    // Prepend two older rows and merge `m1` into the older page's tool group so only `m2` survives.
+    const after = [{ info: { id: "p0" } }, { info: { id: "p1" } }, { info: { id: "m2" } }, { info: { id: "m3" } }];
+    const afterOffsets = [0, 500, 1200, 1280, 1460];
+    expect(offsetShift(tracked, after, afterOffsets)).toBe(1160);
+
+    const disconnected = {
+        isConnected: false,
+        getBoundingClientRect: () => ({ top: 100 }),
+    } as unknown as Element;
+    const replacement = {
+        getAttribute: (name: string) => (name === "data-mid" ? "m2" : null),
+        getBoundingClientRect: () => ({ top: 240 }),
+    } as unknown as Element;
+    const scroller = { querySelectorAll: () => [replacement] } as unknown as ParentNode;
+    const shifted = shiftAnchor([{ node: disconnected, top: 100, mid: "m2" }], -120);
+    expect(shifted?.[0]?.top).toBe(220);
+    expect(anchorDrift(shifted, scroller)).toBe(20);
+
+    const toolOnly = {
+        info: { id: "t1", role: "assistant" as const },
+        parts: [{ type: "tool_call" as const, id: "tc1", name: "read", status: "done" as const, input: {} }],
+    };
+    expect(estimatedTimelineRow(toolOnly as never, 13, toolOnly.parts as never)).toBe(40);
+});
+
+test("prepend shift updates viewTop before virtual slicing and markdown renders synchronously on mount", async () => {
+    const [chat, markdown] = await Promise.all([
+        Bun.file(new URL("../src/ui/chat.tsx", import.meta.url)).text(),
+        Bun.file(new URL("../src/ui/markdown.tsx", import.meta.url)).text(),
+    ]);
+    const computedAt = chat.indexOf("offsetShift(trackedAnchor");
+    const rangeAt = chat.indexOf("const range = createMemo");
+    expect(computedAt).toBeGreaterThan(0);
+    expect(computedAt).toBeLessThan(rangeAt);
+    expect(markdown).toContain("createRenderEffect(syncMarkdown)");
+});

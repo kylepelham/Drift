@@ -1,5 +1,5 @@
 import { AmbiguousCitationError, citationHref, classifyMarkdownLink, resolveMarkdownCitation } from "./markdown-links";
-import { createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createEffect, createRenderEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { markdownNodeSignature, replaceMarkdownSuffix } from "./markdown-render";
 import { previewParentDirectory, readFilePreview } from "../file-preview";
 import { animateResponses, responseAnimationSpeed } from "../state/prefs";
@@ -342,7 +342,7 @@ export function Markdown(props: {
         );
     }
 
-    createEffect(() => {
+    function syncMarkdown() {
         revealRevision();
         const revision = props.revision;
         const revisionChanged = revision !== renderedRevision;
@@ -412,7 +412,7 @@ export function Markdown(props: {
                 if (current === request) decorateCodeBlocks(root);
             },
         );
-    });
+    }
 
     // Fences left plain for want of a plugin's grammar highlight once its grammars arrive.
     createEffect(
@@ -435,6 +435,7 @@ export function Markdown(props: {
             <div
                 ref={(element) => {
                     root = element;
+                    createRenderEffect(syncMarkdown);
                     copyInlinePaths(element, () => ({ directory: props.directory, fileGroups: props.fileGroups }));
                 }}
                 class="md"

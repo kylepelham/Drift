@@ -1,5 +1,4 @@
 import { collapseCompaction, compactionCollapsed, showReasoning, toolGroups, waitingIndicator } from "../state/prefs";
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { compareMessages, messageRevisionKey, sessionWaiting, type MessageEntry } from "../engine/store";
 import { groupAssistantEntries, ownGroups, type OwnGroups } from "./message-groups";
 import { clearMessageCursor, messageCursor } from "../state/message-cursor";
@@ -20,15 +19,20 @@ import { useEngine } from "../engine";
 import { Row } from "./timeline-row";
 import { t } from "../state/i18n";
 import {
+    anchorDrift,
+    anchorRowId,
+    captureAnchor,
+    captureTrackedAnchor,
     estimatedRow,
     estimatedTimelineRow,
+    offsetShift,
     resizeCompensation,
-    anchorDrift,
-    captureAnchor,
     type ScrollAnchor,
     scrollGestureSticks,
+    shiftAnchor,
     shouldShowScrollToBottom,
     snapVirtualViewport,
+    type TrackedAnchor,
     transcriptRevision,
     virtualRange,
 } from "./timeline-virtual";
@@ -52,6 +56,19 @@ import {
     timelineParts,
     timelineRowVisible,
 } from "./timeline-state";
+import {
+    batch,
+    createComputed,
+    createEffect,
+    createMemo,
+    createSignal,
+    For,
+    on,
+    onCleanup,
+    onMount,
+    Show,
+    untrack,
+} from "solid-js";
 
 import type { PartGroup } from "./message-groups";
 import type { JSX } from "solid-js";
@@ -217,7 +234,40 @@ export function Chat(props: { dock: JSX.Element }) {
     const [measured, setMeasured] = createSignal(0);
     let loadingOlder = false;
     let anchor: ScrollAnchor | undefined;
-    const takeAnchor = () => (anchor = untrack(stick) ? undefined : captureAnchor(scroller, headerOffset + 8));
+    let trackedSession: string | null | undefined;
+    let trackedAnchor: TrackedAnchor | undefined;
+    let pendingOffsetShift = 0;
+    let compensatingMeasurement = false;
+    let programmaticScrollTop: number | null = null;
+    let programmaticAt = 0;
+    // Only user gestures change stickiness; snaps, clamps and measurement also fire scroll events.
+    let gestureAt = 0;
+    let dragging = false;
+    let dragStartTop = 0;
+    let scrollLatchReset: ReturnType<typeof setTimeout> | undefined;
+
+    function syncTrackedAnchor() {
+        const list = untrack(timeline);
+        const offs = untrack(offsets);
+        const id = anchorRowId(anchor) ?? list[untrack(range).start]?.info.id;
+        const index = id ? list.findIndex((entry) => entry.info.id === id) : -1;
+        trackedAnchor = captureTrackedAnchor(list, offs, index);
+    }
+
+    function takeAnchor() {
+        anchor = untrack(stick) ? undefined : captureAnchor(scroller, headerOffset + 8);
+        syncTrackedAnchor();
+    }
+
+    function setScrollTop(target: number) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop = Math.max(0, target);
+        const after = scroller.scrollTop;
+        if (Math.abs(after - before) >= 0.5) {
+            programmaticScrollTop = after;
+            programmaticAt = performance.now();
+        }
+    }
 
     function rowEstimate(
         entry: MessageEntry,
@@ -263,6 +313,34 @@ export function Chat(props: { dock: JSX.Element }) {
         return result;
     });
 
+    // Runs before `range`/`slice` so prepend shifts update `viewTop` first and never unmount visible rows.
+    createComputed(() => {
+        const id = selectedSession();
+        const list = timeline();
+        const offs = offsets();
+        if (id !== trackedSession) {
+            trackedSession = id;
+            trackedAnchor = undefined;
+            pendingOffsetShift = 0;
+            return;
+        }
+        if (trackedAnchor && !untrack(stick) && !compensatingMeasurement) {
+            const delta = offsetShift(trackedAnchor, list, offs);
+            if (Math.abs(delta) >= 1) {
+                setViewTop(Math.max(0, untrack(viewTop) + delta));
+                pendingOffsetShift += delta;
+            }
+        }
+        const refId =
+            anchorRowId(anchor) ??
+            list[
+                virtualRange(offs, untrack(stick) ? Number.POSITIVE_INFINITY : untrack(viewTop), untrack(viewHeight))
+                    .start
+            ]?.info.id;
+        const refIndex = refId ? list.findIndex((entry) => entry.info.id === refId) : -1;
+        trackedAnchor = captureTrackedAnchor(list, offs, refIndex);
+    });
+
     // Stuck to the bottom, the last rows render before the snap lands, never the top ones first.
     const range = createMemo(() =>
         virtualRange(offsets(), stick() ? Number.POSITIVE_INFINITY : viewTop(), viewHeight()),
@@ -270,41 +348,93 @@ export function Chat(props: { dock: JSX.Element }) {
 
     const slice = createMemo(() => timeline().slice(range().start, range().end));
 
-    const observer = new ResizeObserver((observations) => {
+    function measureMounted() {
+        let changed = false;
+        for (const row of scroller.querySelectorAll<HTMLElement>("[data-mid]")) {
+            const id = row.dataset.mid;
+            if (!id) continue;
+            const next = row.getBoundingClientRect().height;
+            if (next === 0) continue;
+            const previous = heights.get(id) ?? estimates.get(id)?.value ?? estimatedRow;
+            if (Math.abs(next - previous) < 1) continue;
+            heights.set(id, next);
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    function applyMeasurement(changed: boolean, shift: number) {
+        const prevTop = scroller.scrollTop;
+        if (Math.abs(shift) >= 1) setScrollTop(prevTop + shift);
+        if (!changed && Math.abs(scroller.scrollTop - prevTop) < 1) return false;
+        compensatingMeasurement = true;
+        try {
+            batch(() => {
+                if (changed) setMeasured((value) => value + 1);
+                setViewTop(scroller.scrollTop);
+            });
+        } finally {
+            compensatingMeasurement = false;
+        }
+
+        return true;
+    }
+
+    /** Measures mounted rows and cancels any above-viewport drift synchronously before the next paint. */
+    function settleMountedRows(refAnchor: ScrollAnchor | undefined) {
+        for (let pass = 0; pass < 12; pass++) {
+            const drift = anchorDrift(refAnchor, scroller) ?? 0;
+            const changed = measureMounted();
+            const hitTop = drift < 0 && scroller.scrollTop <= 0;
+            const shift = hitTop ? 0 : drift;
+            if (!applyMeasurement(changed, shift)) break;
+            if (hitTop || (shift < 0 && scroller.scrollTop === 0)) break;
+        }
+        takeAnchor();
+    }
+
+    function recordObservations(observations: ResizeObserverEntry[], viewportTop: number) {
         let deltaAbove = 0;
         let changed = false;
-        const viewportTop = scroller.getBoundingClientRect().top;
         for (const observation of observations) {
             const row = observation.target as HTMLElement;
             const id = row.dataset.mid;
             if (!id) continue;
             const next = observation.borderBoxSize[0]?.blockSize ?? row.offsetHeight;
             if (next === 0) continue;
-            const entry = untrack(timeline).find((item) => item.info.id === id);
-            const parts = entry ? timelineParts(entry, untrack(assistantGroups).get(id)) : undefined;
-            const previous =
-                heights.get(id) ??
-                (entry
-                    ? estimatedTimelineRow(
-                          entry,
-                          untrack(codeFontSize),
-                          parts,
-                          untrack(() => thinkingOnly(entry)),
-                          untrack(() => collapsedSummary(entry)),
-                      )
-                    : estimatedRow);
+            const previous = heights.get(id) ?? estimates.get(id)?.value ?? estimatedRow;
             if (Math.abs(next - previous) < 1) continue;
             heights.set(id, next);
             changed = true;
             deltaAbove += resizeCompensation(previous, next, row.getBoundingClientRect().bottom, viewportTop);
         }
 
-        if (changed) setMeasured((value) => value + 1);
-        if (untrack(stick)) return;
+        return { changed, deltaAbove };
+    }
 
-        // Keep what the reader was looking at in place, wherever above it the size changed.
-        const drift = anchorDrift(anchor) ?? deltaAbove;
-        if (Math.abs(drift) >= 1) shiftScroll(drift);
+    const observer = new ResizeObserver((observations) => {
+        if (!scroller) return;
+        const locked = !untrack(stick) && !dragging;
+        const currentAnchor = locked ? shiftAnchor(anchor, scroller.scrollTop - untrack(viewTop)) : undefined;
+        const drift = locked ? anchorDrift(currentAnchor, scroller) : undefined;
+        const { changed, deltaAbove } = recordObservations(observations, scroller.getBoundingClientRect().top);
+        if (!changed) return;
+        if (untrack(stick)) {
+            setMeasured((value) => value + 1);
+            return;
+        }
+        if (dragging) {
+            compensatingMeasurement = true;
+            try {
+                setMeasured((value) => value + 1);
+            } finally {
+                compensatingMeasurement = false;
+            }
+            return;
+        }
+        applyMeasurement(true, drift ?? deltaAbove);
+        settleMountedRows(currentAnchor);
     });
     onCleanup(() => observer.disconnect());
 
@@ -346,8 +476,18 @@ export function Chat(props: { dock: JSX.Element }) {
         });
     }
 
+    function snapIfStuck() {
+        if (!untrack(stick)) return;
+        snapViewportToBottom();
+    }
+
     function snapViewportToBottom() {
+        const before = scroller.scrollTop;
         snapVirtualViewport(scroller, (top, height) => {
+            if (Math.abs(top - before) >= 0.5) {
+                programmaticScrollTop = top;
+                programmaticAt = performance.now();
+            }
             batch(() => {
                 setViewTop(top);
                 setViewHeight(height);
@@ -457,9 +597,9 @@ export function Chat(props: { dock: JSX.Element }) {
 
         const place = () => {
             const target = Math.max(0, headerOffset + offsets()[index] - findMargin);
-            scroller.scrollTop = target;
-            takeAnchor();
+            setScrollTop(target);
             publishViewport();
+            settleMountedRows(undefined);
         };
 
         batch(() => {
@@ -486,11 +626,13 @@ export function Chat(props: { dock: JSX.Element }) {
     createEffect(
         on(selectedSession, () => {
             anchor = undefined;
+            trackedAnchor = undefined;
+            pendingOffsetShift = 0;
             clearReveal();
             clearMessageCursor();
             heights.clear();
             estimates.clear();
-            scroller.scrollTop = 0;
+            setScrollTop(0);
             batch(() => {
                 setMeasured((value) => value + 1);
                 setStick(true);
@@ -499,9 +641,33 @@ export function Chat(props: { dock: JSX.Element }) {
                 setViewHeight(scroller.clientHeight);
             });
             // Snap once keyed content has laid out; the top reset keeps the interim frame from going blank.
-            requestAnimationFrame(snapViewportToBottom);
+            requestAnimationFrame(snapIfStuck);
         }),
     );
+
+    // Applies prepend / above-anchor offset shifts right after DOM spacers update, synchronously before paint.
+    createEffect(() => {
+        timeline();
+        offsets();
+        if (pendingOffsetShift === 0) return;
+        const shift = pendingOffsetShift;
+        pendingOffsetShift = 0;
+        if (untrack(stick)) return;
+        // `createComputed` already added `shift` to `viewTop`; any remaining diff is an unconsumed user scroll.
+        const pendingUserDelta = scroller.scrollTop - (untrack(viewTop) - shift);
+        const currentAnchor = shiftAnchor(anchor, pendingUserDelta);
+        setScrollTop(scroller.scrollTop + shift);
+        if (Math.abs(scroller.scrollTop - untrack(viewTop)) >= 0.5) {
+            compensatingMeasurement = true;
+            try {
+                setViewTop(scroller.scrollTop);
+            } finally {
+                compensatingMeasurement = false;
+            }
+        }
+        if (dragging) takeAnchor();
+        else settleMountedRows(currentAnchor);
+    });
 
     // Untracked stick: growth follows the bottom, but entering the stick zone by hand never scrolls.
     createEffect(() => {
@@ -512,7 +678,7 @@ export function Chat(props: { dock: JSX.Element }) {
         thinking();
         waiting();
         if (untrack(stick)) {
-            queueMicrotask(snapViewportToBottom);
+            queueMicrotask(snapIfStuck);
             return;
         }
         queueMicrotask(() => {
@@ -521,23 +687,57 @@ export function Chat(props: { dock: JSX.Element }) {
         });
     });
 
-    // Only user gestures change stickiness; snaps, clamps and measurement also fire scroll events.
-    let gestureAt = 0;
-    let dragging = false;
-    let scrollLatchReset: ReturnType<typeof setTimeout> | undefined;
     const gesture = () => (gestureAt = Date.now());
-    const releaseDrag = () => (dragging = false);
+    const releaseDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        const top = scroller.scrollTop;
+        const distance = scroller.scrollHeight - top - scroller.clientHeight;
+        const nextStick = scrollGestureSticks(dragStartTop, top, distance);
+        batch(() => {
+            setStick(nextStick);
+            setAwayFromBottom(!nextStick && shouldShowScrollToBottom(distance));
+        });
+        if (!nextStick) settleMountedRows(captureAnchor(scroller, headerOffset + 8));
+        maybeLoadOlder(scroller.scrollTop);
+    };
+    const releaseDragOnMove = (event: MouseEvent) => {
+        if (dragging && event.buttons === 0) releaseDrag();
+    };
     window.addEventListener("pointerup", releaseDrag);
+    window.addEventListener("pointercancel", releaseDrag);
+    window.addEventListener("blur", releaseDrag);
+    window.addEventListener("mousemove", releaseDragOnMove);
     onCleanup(() => {
         clearTimeout(scrollLatchReset);
         window.removeEventListener("pointerup", releaseDrag);
+        window.removeEventListener("pointercancel", releaseDrag);
+        window.removeEventListener("blur", releaseDrag);
+        window.removeEventListener("mousemove", releaseDragOnMove);
     });
+
+    function consumeProgrammaticScroll(top: number) {
+        if (programmaticScrollTop === null) return false;
+        const expected = programmaticScrollTop;
+        programmaticScrollTop = null;
+
+        return performance.now() - programmaticAt < 100 && Math.abs(top - expected) <= 1;
+    }
+
+    function markScrollActive(userGesture: boolean) {
+        if (!userGesture && !scroller.classList.contains("transcript-scroll-active")) return;
+        scroller.classList.add("transcript-scroll-active");
+        clearTimeout(scrollLatchReset);
+        scrollLatchReset = setTimeout(() => scroller.classList.remove("transcript-scroll-active"), gestureWindowMs);
+    }
 
     function onScroll() {
         const top = scroller.scrollTop;
-        const previous = untrack(viewTop);
+        if (consumeProgrammaticScroll(top)) return;
 
-        if (dragging || Date.now() - gestureAt < gestureWindowMs) {
+        const previous = untrack(viewTop);
+        const userGesture = dragging || Date.now() - gestureAt < gestureWindowMs;
+        if (userGesture) {
             const distance = scroller.scrollHeight - top - scroller.clientHeight;
             const nextStick = scrollGestureSticks(previous, top, distance);
             batch(() => {
@@ -546,25 +746,16 @@ export function Chat(props: { dock: JSX.Element }) {
             });
         }
         // Taken before the rows for the new position mount, so their real heights count as drift.
-        takeAnchor();
-        setViewTop(top);
-        setViewHeight(scroller.clientHeight);
-        if (
-            scroller.classList.contains("transcript-scroll-active") ||
-            dragging ||
-            Date.now() - gestureAt < gestureWindowMs
-        ) {
-            scroller.classList.add("transcript-scroll-active");
-            clearTimeout(scrollLatchReset);
-            scrollLatchReset = setTimeout(() => scroller.classList.remove("transcript-scroll-active"), gestureWindowMs);
-        }
-        maybeLoadOlder(top);
-    }
+        const snap = untrack(stick) ? undefined : captureAnchor(scroller, headerOffset + 8);
+        batch(() => {
+            setViewTop(top);
+            setViewHeight(scroller.clientHeight);
+        });
+        if (!untrack(stick) && !dragging) settleMountedRows(snap);
+        else takeAnchor();
 
-    /** Moves the view by `delta` without the reader seeing it. */
-    function shiftScroll(delta: number) {
-        scroller.scrollTop += delta;
-        takeAnchor();
+        markScrollActive(userGesture);
+        maybeLoadOlder(scroller.scrollTop);
     }
 
     function maybeLoadOlder(top: number) {
@@ -573,8 +764,6 @@ export function Chat(props: { dock: JSX.Element }) {
         if (!id || loadingOlder || untrack(stick) || top > loadOlderAt || !engine.state.cursors[id]) return;
 
         loadingOlder = true;
-
-        const before = scroller.scrollHeight - scroller.scrollTop;
         void engine.actions
             .loadOlder(id)
             .catch((cause: unknown) =>
@@ -584,13 +773,7 @@ export function Chat(props: { dock: JSX.Element }) {
                 }),
             )
             .finally(() => {
-                queueMicrotask(() => {
-                    loadingOlder = false;
-                    if (selectedSession() !== id) return;
-                    scroller.scrollTop = scroller.scrollHeight - before;
-                    publishViewport();
-                    takeAnchor();
-                });
+                loadingOlder = false;
             });
     }
 
@@ -599,7 +782,8 @@ export function Chat(props: { dock: JSX.Element }) {
             setStick(true);
             setAwayFromBottom(false);
         });
-        scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+        snapViewportToBottom();
+        requestAnimationFrame(snapIfStuck);
     }
 
     bindTranscriptKeys({
@@ -622,12 +806,25 @@ export function Chat(props: { dock: JSX.Element }) {
                 onScroll={onScroll}
                 onWheel={(event) => {
                     gesture();
+                    if (event.deltaY < 0 && untrack(stick)) {
+                        batch(() => {
+                            setStick(false);
+                            setAwayFromBottom(
+                                shouldShowScrollToBottom(
+                                    scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
+                                ),
+                            );
+                        });
+                        takeAnchor();
+                    }
                     holdWheelInLock(event);
                 }}
                 onPointerDown={(event) => {
-                    // A press in the composer is typing, not scrolling; the scrollbar is the scroller itself.
+                    // A press in the composer is typing, not scrolling; the scrollbar sits past clientWidth.
                     if (!dock.contains(event.target as Node)) gesture();
-                    dragging = event.target === scroller;
+                    const rect = scroller.getBoundingClientRect();
+                    dragging = event.target === scroller && event.clientX >= rect.left + scroller.clientWidth;
+                    if (dragging) dragStartTop = scroller.scrollTop;
                 }}
                 onTouchStart={gesture}
             >

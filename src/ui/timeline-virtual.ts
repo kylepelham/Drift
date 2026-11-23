@@ -22,18 +22,23 @@ export function estimatedTimelineRow(
     const shown = parts === entry.parts ? entry : { ...entry, parts };
     if (clarificationAnswer(shown)) return 40;
 
+    return estimatedContentRow(entry, shown, parts, fontSize);
+}
+
+function estimatedContentRow(entry: MessageEntry, shown: MessageEntry, parts: Part[], fontSize: number) {
     const text = messageText(shown);
     const generated = parts.some((part) => part.type === "nudge");
     if (entry.info.role === "user" && !generated && largeUserText(text))
         return Math.max(estimatedRow, Math.ceil(text.split("\n").length * fontSize * 1.6 + 62));
 
+    const toolCount = parts.filter((part) => part.type === "tool_call").length;
+    if (entry.info.role === "assistant" && !text && toolCount > 0) return Math.max(40, toolCount * 36 + 4);
+
     const width = entry.info.role === "user" ? 72 : 88;
     const textHeight = estimateTextLines(text, width) * 14 * 1.6;
-    const toolHeight = parts.filter((part) => part.type === "tool_call").length * 56;
-
     const chrome = text ? 48 : 0;
 
-    return Math.max(estimatedRow, Math.ceil(textHeight + toolHeight + chrome));
+    return Math.max(estimatedRow, Math.ceil(textHeight + toolCount * 56 + chrome));
 }
 
 export function estimateTextLines(text: string, width: number) {
@@ -57,28 +62,104 @@ export function resizeCompensation(previous: number, next: number, rowBottom: nu
 }
 
 /** What the reader is looking at and where it was, most precise first, so a size change anywhere else can be undone. */
-export type ScrollAnchor = { node: Element; top: number }[];
+export type ScrollAnchor = { node: Element; top: number; mid?: string }[];
 
 /** The element on the reading line (just under the header) and its row, else the first row crossing the line. */
 export function captureAnchor(scroller: HTMLElement, line: number): ScrollAnchor | undefined {
     const box = scroller.getBoundingClientRect();
     const y = box.top + line;
-    const hit = document.elementFromPoint(box.left + box.width / 2, y);
-    const row = hit && scroller.contains(hit) ? hit.closest("[data-mid]") : null;
-    const nodes = row && hit ? [hit, row] : [firstRowAt(scroller, y)];
-    const anchor = nodes.flatMap((node) => (node ? [{ node, top: node.getBoundingClientRect().top }] : []));
+    const { hit, row } = probeAnchor(scroller, box.left + box.width / 2, y);
+    let nodes: (Element | undefined)[];
+    if (row && hit) nodes = hit === row ? [row] : [hit, row];
+    else nodes = [firstRowAt(scroller, y)];
+    const anchor = nodes.flatMap((node) => {
+        if (!node) return [];
+        const mid = node.getAttribute("data-mid") ?? undefined;
+        return [{ node, top: node.getBoundingClientRect().top, ...(mid ? { mid } : {}) }];
+    });
 
     return anchor.length ? anchor : undefined;
+}
+
+/** Tries the reading line and two offsets below it so a gap or outer wrapper does not hide an inner block. */
+function probeAnchor(scroller: HTMLElement, x: number, y: number) {
+    let fallback: { hit: Element; row: Element } | undefined;
+    for (const dy of [0, 24, 56]) {
+        const hit = document.elementFromPoint(x, y + dy);
+        const row = hit && scroller.contains(hit) ? hit.closest("[data-mid]") : null;
+        if (!hit || !row) continue;
+        if (hit !== row) return { hit, row };
+        fallback ??= { hit, row };
+    }
+    return fallback ?? { hit: null, row: null };
+}
+
+/** The message id of the row an anchor sits inside, if any. */
+export function anchorRowId(anchor: ScrollAnchor | undefined): string | undefined {
+    for (const entry of anchor ?? []) {
+        const id = entry.mid ?? entry.node.closest("[data-mid]")?.getAttribute("data-mid");
+        if (id) return id;
+    }
+    return undefined;
+}
+
+/** Saved offsets of visible rows so a prepend or group merge still finds a surviving anchor. */
+export type TrackedAnchor = { id: string; offset: number }[];
+
+/** Captures a run of consecutive rows starting at `startIndex` so a group merge at a page seam never drops the anchor. */
+export function captureTrackedAnchor(
+    entries: { info: { id: string } }[],
+    offsets: number[],
+    startIndex: number,
+    count = 16,
+): TrackedAnchor | undefined {
+    if (startIndex < 0 || startIndex >= entries.length) return undefined;
+    const end = Math.min(entries.length, startIndex + count);
+    const result: TrackedAnchor = [];
+    for (let index = startIndex; index < end; index++) {
+        result.push({ id: entries[index]!.info.id, offset: offsets[index]! });
+    }
+    return result;
+}
+
+/** How far the first surviving anchored row's offset moved when rows were added or removed above it. */
+export function offsetShift(
+    tracked: TrackedAnchor | undefined,
+    entries: { info: { id: string } }[],
+    offsets: number[],
+) {
+    if (!tracked?.length) return 0;
+    for (const candidate of tracked) {
+        const index = entries.findIndex((entry) => entry.info.id === candidate.id);
+        if (index >= 0) return offsets[index]! - candidate.offset;
+    }
+    return 0;
 }
 
 function firstRowAt(scroller: HTMLElement, y: number) {
     for (const row of scroller.querySelectorAll("[data-mid]")) if (row.getBoundingClientRect().bottom > y) return row;
 }
 
-/** How far the anchor moved since it was taken, by the row when a re-render replaced the element; `undefined` once both left. */
-export function anchorDrift(anchor: ScrollAnchor | undefined) {
+/** How far the anchor moved since it was taken, falling back to the row element or its `data-mid` in `scroller`. */
+export function anchorDrift(anchor: ScrollAnchor | undefined, scroller?: ParentNode) {
     const kept = anchor?.find(({ node }) => node.isConnected);
-    return kept && kept.node.getBoundingClientRect().top - kept.top;
+    if (kept) return kept.node.getBoundingClientRect().top - kept.top;
+    if (!scroller || !anchor) return undefined;
+    const rowEntry = anchor.find((entry) => entry.mid);
+    if (!rowEntry?.mid) return undefined;
+    for (const candidate of scroller.querySelectorAll("[data-mid]")) {
+        if (candidate.getAttribute("data-mid") === rowEntry.mid) {
+            return candidate.getBoundingClientRect().top - rowEntry.top;
+        }
+    }
+    return undefined;
+}
+
+/** Adjusts a saved anchor for user scrolling that already moved `scrollTop` before `onScroll` ran. */
+export function shiftAnchor(anchor: ScrollAnchor | undefined, scrollDelta: number): ScrollAnchor | undefined {
+    if (!anchor || Math.abs(scrollDelta) < 0.5) return anchor;
+
+    return anchor.map((entry) => ({ ...entry, top: entry.top - scrollDelta }));
 }
 
 export function virtualRange(offsets: number[], viewTop: number, viewHeight: number) {
