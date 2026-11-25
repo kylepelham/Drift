@@ -899,10 +899,43 @@ test("chat image observer tracks ownership and preferences rather than streaming
         .body!.statements.find((node) => node.getText(ast).includes("observeMarkdownImages(root"))!
         .getText(ast);
     expect(effect).toContainCode("if (props.documentPreview) return");
-    expect(effect).toContainCode("void props.responseID");
+    expect(effect).toContainCode("const scope = props.responseID");
     expect(effect).toContainCode("onCleanup(observeMarkdownImages(root");
     expect(effect).toContainCode("parent: props.directory");
     expect(effect).toContainCode("directory: props.workspaceDirectory ?? props.directory");
     expect(effect).toContainCode('enabled: shouldPreviewFile("image.png")');
+    expect(effect).toContainCode("cache: scope ? chatImageCache : undefined");
+    expect(effect).toContainCode("cacheScope: scope");
     expect(effect).not.toMatch(/props\.(text|revision|live|done)/);
+});
+
+test("shared MarkdownImageCache reuses URLs across remounts, isolates scopes, and evicts LRU entries", async () => {
+    const { MarkdownImageCache } = await import("../src/ui/markdown-images");
+    const revoked: string[] = [];
+    const originalRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (url: string) => {
+        revoked.push(url);
+    };
+    try {
+        const cache = new MarkdownImageCache(10);
+        expect(cache.set("msg-1\0a.png", new Blob([new Uint8Array(6)]), "blob:a")).toBe(true);
+        expect(cache.set("msg-2\0a.png", new Blob([new Uint8Array(4)]), "blob:b")).toBe(true);
+        expect(cache.size).toBe(10);
+        // Touch msg-1 so msg-2 becomes the oldest entry before adding a third image.
+        expect(cache.get("msg-1\0a.png")?.url).toBe("blob:a");
+        expect(cache.set("msg-3\0c.png", new Blob([new Uint8Array(4)]), "blob:c")).toBe(true);
+        expect(revoked).toEqual(["blob:b"]);
+        expect(cache.get("msg-2\0a.png")).toBeUndefined();
+        expect(cache.get("msg-1\0a.png")?.url).toBe("blob:a");
+        expect(cache.get("msg-3\0c.png")?.url).toBe("blob:c");
+        cache.clear();
+        expect(revoked).toEqual(["blob:b", "blob:a", "blob:c"]);
+        expect(cache.size).toBe(0);
+    } finally {
+        URL.revokeObjectURL = originalRevoke;
+    }
+
+    const view = setup(["image.png"]);
+    await flush();
+    expect(view.images[0].decoding).toBe("async");
 });

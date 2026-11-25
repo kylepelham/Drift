@@ -4,24 +4,42 @@ import { t } from "./state/i18n";
 
 import type { FilePreviewRequest } from "./state/file-preview";
 
+type RawFilePreview = ArrayBuffer | { content: string; size: number };
+
+function decodeBase64Bytes(content: string, expectedSize: number) {
+    const binary = atob(content);
+    if (binary.length !== expectedSize) throw new Error(t("drift.preview.error"));
+
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+}
+
+function decodePreviewBytes(result: RawFilePreview, limit: number) {
+    if (result instanceof ArrayBuffer) {
+        if (result.byteLength > limit) throw new Error(t("drift.preview.tooLarge"));
+        return new Uint8Array(result);
+    }
+
+    if (!result || !Number.isSafeInteger(result.size) || result.size < 0 || typeof result.content !== "string")
+        throw new Error(t("drift.preview.error"));
+    if (result.size > limit || result.content.length > Math.ceil(limit / 3) * 4)
+        throw new Error(t("drift.preview.tooLarge"));
+    return decodeBase64Bytes(result.content, result.size);
+}
+
 export async function readFilePreview(request: FilePreviewRequest) {
     const kind = filePreviewType(request.path);
     if (!kind) throw new Error(t("drift.preview.unsupported"));
     const invoke = backendInvoke();
     if (!invoke) throw new Error(t("drift.preview.unavailable"));
     const limit = filePreviewLimits[kind];
-    const result = await invoke<{ content: string; size: number }>("read_file_preview", {
+    const result = await invoke<RawFilePreview>("read_file_preview", {
         path: request.path,
         directory: request.directory,
         maxBytes: limit,
     });
-    if (!result || !Number.isSafeInteger(result.size) || result.size < 0 || typeof result.content !== "string")
-        throw new Error(t("drift.preview.error"));
-    if (result.size > limit || result.content.length > Math.ceil(limit / 3) * 4)
-        throw new Error(t("drift.preview.tooLarge"));
-    const binary = atob(result.content);
-    if (binary.length !== result.size) throw new Error(t("drift.preview.error"));
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const bytes = decodePreviewBytes(result, limit);
     const text =
         kind === "markdown" || kind === "text" || kind === "table"
             ? new TextDecoder("utf-8", { fatal: true }).decode(bytes)

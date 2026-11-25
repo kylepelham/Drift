@@ -421,3 +421,22 @@ test("preview renderers source preserves the workspace root and renders bounded 
     expect(source).not.toContainCode("innerHTML");
     expect(source).not.toMatch(/<(?:iframe|object|embed)\b/);
 });
+
+test("native binary ArrayBuffer previews decode without base64 and enforce size limits", async () => {
+    const raw = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const invoke = mock(async () => raw.buffer.slice(0));
+    (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
+    try {
+        const result = await readFilePreview({ path: "C:/workspace/sheet.png", directory: "C:/workspace" });
+        expect(result.kind).toBe("image");
+        expect(result.bytes).toEqual(raw);
+        expect(result.text).toBeUndefined();
+
+        invoke.mockResolvedValueOnce(new ArrayBuffer(filePreviewLimits.image + 1));
+        await expect(readFilePreview({ path: "C:/workspace/huge.png", directory: "C:/workspace" })).rejects.toThrow(
+            t("drift.preview.tooLarge"),
+        );
+    } finally {
+        delete (globalThis as { __TAURI__?: unknown }).__TAURI__;
+    }
+});

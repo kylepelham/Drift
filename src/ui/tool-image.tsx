@@ -105,6 +105,7 @@ export function ToolImage(props: { hash: string; filename?: string }) {
                     <img
                         src={src()}
                         alt={props.filename ?? t("drift.tool.generatedImage")}
+                        decoding="async"
                         class="max-h-64 max-w-full object-contain"
                     />
                 </button>
@@ -143,7 +144,7 @@ function Thumbnail(props: { hash: string }) {
                         openLightbox({ url: loaded().url, mime: loaded().mime });
                     }}
                 >
-                    <img src={loaded().url} alt="" draggable={false} class="size-full object-cover" />
+                    <img src={loaded().url} alt="" decoding="async" draggable={false} class="size-full object-cover" />
                 </span>
             )}
         </Show>

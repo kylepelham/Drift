@@ -60,11 +60,16 @@ pub(crate) struct FilePreview {
 }
 
 #[tauri::command]
-pub(crate) async fn read_file_preview(path: String, directory: String, max_bytes: u64) -> Result<FilePreview, String> {
-    tauri::async_runtime::spawn_blocking(move || read_preview(&path, &directory, max_bytes))
+pub(crate) async fn read_file_preview(
+    path: String,
+    directory: String,
+    max_bytes: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_preview(&path, &directory, max_bytes))
         .await
         .map_err(|error| format!("File preview task failed: {error}"))?
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// A paired device's preview: `directory` must lie in a workspace Drift knows or in one of its worktrees.
@@ -105,7 +110,11 @@ fn read_known_preview(
     roots: &[PathBuf],
 ) -> Result<FilePreview, PreviewError> {
     check_limit(max_bytes)?;
-    read_in_root(path, &known_root(directory, roots)?, max_bytes, |path| File::open(path))
+    let bytes = read_in_root(path, &known_root(directory, roots)?, max_bytes, |path| File::open(path))?;
+    Ok(FilePreview {
+        size: bytes.len() as u64,
+        content: STANDARD.encode(bytes),
+    })
 }
 
 /// `directory` resolved once, when it lies in one of `roots`; the read then uses this path, never `directory` again.
@@ -129,7 +138,7 @@ fn known_root(directory: &str, roots: &[PathBuf]) -> Result<PathBuf, PreviewErro
     Ok(root)
 }
 
-fn read_preview(path: &str, directory: &str, max_bytes: u64) -> Result<FilePreview, PreviewError> {
+fn read_preview(path: &str, directory: &str, max_bytes: u64) -> Result<Vec<u8>, PreviewError> {
     read_preview_with_open(path, directory, max_bytes, |path| File::open(path))
 }
 
@@ -138,7 +147,7 @@ fn read_preview_with_open(
     directory: &str,
     max_bytes: u64,
     open: impl FnOnce(&Path) -> io::Result<File>,
-) -> Result<FilePreview, PreviewError> {
+) -> Result<Vec<u8>, PreviewError> {
     check_limit(max_bytes)?;
     let root = Path::new(directory);
     if !root.is_absolute() {
@@ -166,7 +175,7 @@ fn read_in_root(
     root: &Path,
     max_bytes: u64,
     open: impl FnOnce(&Path) -> io::Result<File>,
-) -> Result<FilePreview, PreviewError> {
+) -> Result<Vec<u8>, PreviewError> {
     if path.is_empty() {
         return Err(PreviewError::EmptyPath);
     }
@@ -202,7 +211,7 @@ fn read_in_root(
     read_bounded(file, max_bytes)
 }
 
-fn read_bounded(reader: impl Read, max_bytes: u64) -> Result<FilePreview, PreviewError> {
+fn read_bounded(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, PreviewError> {
     // The extra byte detects growth after metadata without an unbounded allocation/read.
     let mut bytes = Vec::new();
     reader.take(max_bytes + 1).read_to_end(&mut bytes).map_err(io_error)?;
@@ -210,10 +219,7 @@ fn read_bounded(reader: impl Read, max_bytes: u64) -> Result<FilePreview, Previe
         return Err(PreviewError::TooLarge(max_bytes));
     }
 
-    Ok(FilePreview {
-        size: bytes.len() as u64,
-        content: STANDARD.encode(bytes),
-    })
+    Ok(bytes)
 }
 
 fn io_error(error: io::Error) -> PreviewError {
@@ -254,7 +260,7 @@ mod tests {
             self.0.join("workspace")
         }
 
-        fn read(&self, path: &str, max_bytes: u64) -> Result<FilePreview, PreviewError> {
+        fn read(&self, path: &str, max_bytes: u64) -> Result<Vec<u8>, PreviewError> {
             read_preview(path, self.workspace().to_str().unwrap(), max_bytes)
         }
     }
@@ -272,15 +278,7 @@ mod tests {
             let path = fixture.workspace().join("preview.bin");
             fs::write(&path, bytes).unwrap();
             for input in ["preview.bin", path.to_str().unwrap()] {
-                let preview = fixture.read(input, bytes.len() as u64).unwrap();
-                let json = serde_json::to_value(&preview).unwrap();
-                assert_eq!(
-                    json,
-                    serde_json::json!({
-                        "content": STANDARD.encode(bytes), "size": bytes.len() as u64,
-                    })
-                );
-                assert_eq!(STANDARD.decode(preview.content).unwrap(), bytes);
+                assert_eq!(fixture.read(input, bytes.len() as u64).unwrap(), bytes);
             }
         }
     }
@@ -350,7 +348,7 @@ mod tests {
                     .contains("too large")
             );
         }
-        assert_eq!(fixture.read("large.bin", MAX_PREVIEW_BYTES).unwrap().size, 2);
+        assert_eq!(fixture.read("large.bin", MAX_PREVIEW_BYTES).unwrap().len(), 2);
     }
 
     #[test]
@@ -474,7 +472,7 @@ mod tests {
         );
         for directory in [fixture.workspace(), root] {
             let preview = read_preview(path.to_str().unwrap(), directory.to_str().unwrap(), 9).unwrap();
-            assert_eq!(STANDARD.decode(preview.content).unwrap(), b"long path");
+            assert_eq!(preview, b"long path");
         }
     }
 
@@ -540,7 +538,7 @@ mod tests {
         std::os::unix::fs::symlink(fixture.workspace(), &root_link).unwrap();
         #[cfg(windows)]
         std::os::windows::fs::symlink_dir(fixture.workspace(), &root_link).unwrap();
-        assert_eq!(read_preview("inside", root_link.to_str().unwrap(), 6).unwrap().size, 6);
+        assert_eq!(read_preview("inside", root_link.to_str().unwrap(), 6).unwrap().len(), 6);
     }
 
     #[test]
@@ -630,17 +628,18 @@ mod tests {
             std::os::windows::fs::symlink_dir(&outside, &link).unwrap();
         }
         let preview = read_in_root("file", &root, 6, |path| File::open(path)).unwrap();
-        assert_eq!(STANDARD.decode(preview.content).unwrap(), b"inside");
+        assert_eq!(preview, b"inside");
     }
 
     #[tokio::test]
-    async fn file_preview_async_command_returns_serializable_bytes() {
+    async fn file_preview_async_command_returns_raw_bytes() {
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+
         let fixture = Fixture::new();
         fs::write(fixture.workspace().join("file"), b"\0\xff \n").unwrap();
-        let preview = read_file_preview("file".into(), fixture.workspace().to_str().unwrap().into(), 4)
+        let response = read_file_preview("file".into(), fixture.workspace().to_str().unwrap().into(), 4)
             .await
             .unwrap();
-        assert_eq!(preview.size, 4);
-        assert_eq!(STANDARD.decode(preview.content).unwrap(), b"\0\xff \n");
+        assert!(matches!(response.body().unwrap(), InvokeResponseBody::Raw(bytes) if bytes == b"\0\xff \n"));
     }
 }

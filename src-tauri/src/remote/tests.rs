@@ -193,13 +193,15 @@ async fn file_preview_rpc_requires_typed_arguments_and_safe_limits() {
 
     for limit in [40 * 1024 * 1024 + 1, u64::MAX] {
         let args = json!({ "path": "file", "directory": "workspace", "maxBytes": limit });
-        let error = file_preview::read_file_preview(
+        let Err(error) = file_preview::read_file_preview(
             arg(&args, "path").unwrap(),
             arg(&args, "directory").unwrap(),
             arg(&args, "maxBytes").unwrap(),
         )
         .await
-        .unwrap_err();
+        else {
+            panic!("expected size error for limit {limit}");
+        };
         assert!(error.contains("too large"));
     }
 }

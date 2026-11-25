@@ -1,6 +1,7 @@
 import { AmbiguousCitationError, citationHref, classifyMarkdownLink, resolveMarkdownCitation } from "./markdown-links";
 import { createEffect, createRenderEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { markdownNodeSignature, replaceMarkdownSuffix } from "./markdown-render";
+import { MarkdownImageCache, observeMarkdownImages } from "./markdown-images";
 import { previewParentDirectory, readFilePreview } from "../file-preview";
 import { animateResponses, responseAnimationSpeed } from "../state/prefs";
 import { filePreviewMime, filePreviewType } from "../file-preview-types";
@@ -9,7 +10,6 @@ import { endsInsideFence, prepareMarkdown } from "./markdown-prose";
 import { shouldPreviewFile } from "../state/file-preview-prefs";
 import { pluginGrammarsRevision } from "../syntax-grammars";
 import { sanitizeMarkdownHtml } from "./markdown-sanitize";
-import { observeMarkdownImages } from "./markdown-images";
 import { openFilePreview } from "../state/file-preview";
 import { highlightBlocks } from "./markdown-syntax";
 import { syntaxTheme } from "../state/code";
@@ -40,6 +40,7 @@ marked.use({ gfm: true, breaks: true });
 
 const codeBlocks = new WeakMap<HTMLElement, { button: HTMLButtonElement; code: string }>();
 const copiedFeedbackMs = 1600;
+const chatImageCache = new MarkdownImageCache();
 const codeBlockAttribute = "[data-code-block]";
 const copyButtonAttribute = "[data-copy-code]";
 const copyIcon =
@@ -278,12 +279,14 @@ export function Markdown(props: {
     createEffect(() => {
         if (props.documentPreview) return;
 
-        void props.responseID;
+        const scope = props.responseID;
         onCleanup(
             observeMarkdownImages(root, {
                 parent: props.directory,
                 directory: props.workspaceDirectory ?? props.directory,
                 enabled: shouldPreviewFile("image.png"),
+                cache: scope ? chatImageCache : undefined,
+                cacheScope: scope,
             }),
         );
     });

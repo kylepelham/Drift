@@ -345,6 +345,7 @@ function ImageCanvas(props: ImageViewerProps) {
                     ref={img}
                     src={props.src}
                     alt={props.alt}
+                    decoding="async"
                     draggable={false}
                     class="absolute left-0 top-0 max-w-none select-none"
                     style={{
@@ -352,6 +353,7 @@ function ImageCanvas(props: ImageViewerProps) {
                         height: natural() ? `${natural()!.height}px` : undefined,
                         visibility: natural() ? "visible" : "hidden",
                         "transform-origin": "0 0",
+                        "will-change": "transform",
                         transform: `translate(${view().x}px, ${view().y}px) scale(${view().scale})`,
                     }}
                     onLoad={loaded}

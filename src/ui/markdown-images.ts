@@ -6,13 +6,75 @@ import { t } from "../state/i18n";
 
 export const markdownImageAttribute = "data-document-image";
 
-type CachedMarkdownImage = { url?: string; blob?: Blob; error?: string };
+type CachedMarkdownImage = { url?: string; blob?: Blob; error?: string; shared?: boolean };
+type SharedImageEntry = { url: string; blob: Blob; bytes: number };
+
+/** Bounded LRU cache of blob URLs shared across virtual-scroll remounts in chat transcripts. */
+export class MarkdownImageCache {
+    private entries = new Map<string, SharedImageEntry>();
+    private total = 0;
+
+    constructor(private limit = 48 * 1024 * 1024) {}
+
+    get size() {
+        return this.total;
+    }
+
+    get(key: string) {
+        const entry = this.entries.get(key);
+        if (!entry) return undefined;
+
+        this.entries.delete(key);
+        this.entries.set(key, entry);
+        return entry;
+    }
+
+    set(key: string, blob: Blob, url: string) {
+        const bytes = blob.size;
+        if (bytes > this.limit) return false;
+
+        const existing = this.entries.get(key);
+        if (existing) {
+            this.total -= existing.bytes;
+            this.entries.delete(key);
+            if (existing.url !== url) URL.revokeObjectURL(existing.url);
+        }
+
+        this.entries.set(key, { url, blob, bytes });
+        this.total += bytes;
+        while (this.total > this.limit && this.entries.size > 1) {
+            const oldest = this.entries.entries().next().value;
+            if (!oldest) break;
+            const [oldestKey, oldestEntry] = oldest;
+            this.entries.delete(oldestKey);
+            this.total -= oldestEntry.bytes;
+            URL.revokeObjectURL(oldestEntry.url);
+        }
+        return true;
+    }
+
+    clear() {
+        for (const entry of this.entries.values()) URL.revokeObjectURL(entry.url);
+        this.entries.clear();
+        this.total = 0;
+    }
+}
 
 export function observeMarkdownImages(
     root: HTMLElement,
-    input: { parent?: string; directory?: string; enabled: boolean; hash?: string; interactive?: boolean },
+    input: {
+        parent?: string;
+        directory?: string;
+        enabled: boolean;
+        hash?: string;
+        interactive?: boolean;
+        cache?: MarkdownImageCache;
+        cacheScope?: string;
+    },
 ): () => void {
     const { parent, directory, enabled } = input;
+    const shared = input.cache;
+    const cacheScope = input.cacheScope ?? "";
     const hash = input.hash?.replace(/^#/, "");
     let disposed = false;
     let running = false;
@@ -180,6 +242,15 @@ export function observeMarkdownImages(
         // Keep bounded URLs across DOM replacement. SVG is only used in image context.
         cached.blob = new Blob([result.bytes], { type: filePreviewMime(path) });
         cached.url = URL.createObjectURL(cached.blob);
+        if (shared?.set(`${cacheScope}\0${path}`, cached.blob, cached.url)) cached.shared = true;
+    }
+
+    function sharedHit(path: string) {
+        const hit = shared?.get(`${cacheScope}\0${path}`);
+        if (!hit) return undefined;
+        const entry: CachedMarkdownImage = { url: hit.url, blob: hit.blob, shared: true };
+        cache.set(path, entry);
+        return entry;
     }
 
     function publishImage(image: HTMLImageElement, cached: CachedMarkdownImage) {
@@ -191,6 +262,7 @@ export function observeMarkdownImages(
 
         const url = cached.url!;
         urls.set(image, url);
+        image.decoding = "async";
         // The read only supplies bytes. Wait for the image's actual load before re-aligning.
         image.onload = () => {
             if (disposed || urls.get(image) !== url || !root.contains(image)) return;
@@ -211,6 +283,19 @@ export function observeMarkdownImages(
         decorate(image);
     }
 
+    function applySharedCache() {
+        if (!shared || !enabled || !parent || !directory) return;
+        for (const image of root.querySelectorAll<HTMLImageElement>(`img[${markdownImageAttribute}]`)) {
+            if (seen.has(image) || !root.contains(image)) continue;
+            const path = localImagePath(image);
+            if (!path) continue;
+            const cached = cache.get(path) ?? sharedHit(path);
+            if (!cached) continue;
+            seen.add(image);
+            publishImage(image, cached);
+        }
+    }
+
     async function update() {
         if (disposed) return;
         refreshImages();
@@ -227,7 +312,7 @@ export function observeMarkdownImages(
                 const path = localImagePath(image);
                 if (!path) continue;
 
-                let cached = cache.get(path);
+                let cached = cache.get(path) ?? sharedHit(path);
                 if (!cached) {
                     cached = reserveImage(path, image);
                     if (!cached) continue;
@@ -259,6 +344,7 @@ export function observeMarkdownImages(
         void update();
     });
     observer.observe(root, { childList: true, subtree: true });
+    applySharedCache();
     queueMicrotask(() => {
         void update();
     });
@@ -276,7 +362,7 @@ export function observeMarkdownImages(
             image.removeAttribute("src");
         }
         urls.clear();
-        for (const { url } of cache.values()) if (url) URL.revokeObjectURL(url);
+        for (const entry of cache.values()) if (entry.url && !entry.shared) URL.revokeObjectURL(entry.url);
         cache.clear();
     };
 }
