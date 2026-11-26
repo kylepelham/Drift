@@ -22,13 +22,21 @@ struct CallResult {
     limit: usize,
 }
 
-/// Calls waiting to run together: reads, or writes to separate named files, never both.
+/// Which calls may share the current concurrent wave.
+#[derive(Default)]
+enum Wave {
+    #[default]
+    Empty,
+    Reads,
+    NamedWrites(Vec<PathBuf>),
+    ExclusiveWrite,
+}
+
+/// Calls waiting to run together: reads, writes to separate named files, or an unnamed write with calls allowed beside it.
 #[derive(Default)]
 struct Waiting {
     calls: Vec<(PartRow, PreparedCall)>,
-    writes: bool,
-    /// The waiting writes' files, by their lock keys.
-    files: Vec<PathBuf>,
+    wave: Wave,
 }
 
 impl Engine {
@@ -74,8 +82,7 @@ impl Engine {
         outcome
     }
 
-    /// Adds a call to the ones waiting when it may run beside them, else runs those first. A write that names no
-    /// files runs on its own.
+    /// Adds a call to the ones waiting when it may run beside them, else runs those first.
     async fn queue(
         self: &Arc<Self>,
         scope: &CallScope<'_>,
@@ -86,27 +93,33 @@ impl Engine {
         // Judged on the input that runs, so a plugin's rewrite into a write is never run beside reads.
         let writes = call.tool.call_mutates(&call.input);
         let named = writes.then(|| named_files(&call)).flatten();
-        let joins = match &named {
-            _ if waiting.calls.is_empty() => !writes || named.is_some(),
-            Some(named) => waiting.writes && !named.iter().any(|file| waiting.files.contains(file)),
-            None => !writes && !waiting.writes,
+        let joins = match (&waiting.wave, &named) {
+            (Wave::Empty, _) => true,
+            (Wave::Reads, None) => !writes,
+            (Wave::NamedWrites(files), Some(named)) => !named.iter().any(|file| files.contains(file)),
+            (Wave::ExclusiveWrite, None) => !writes && call.tool.runs_alongside_write(&call.context, &call.input),
+            _ => false,
         };
         if !joins && self.run_waiting(scope, waiting).await == Outcome::Aborted {
             return Outcome::Aborted;
         }
-        if writes && named.is_none() {
-            return self.run_call(scope, row, call).await;
+        match (&mut waiting.wave, writes, named) {
+            (Wave::Empty, false, _) => waiting.wave = Wave::Reads,
+            (Wave::Empty, true, Some(named)) => waiting.wave = Wave::NamedWrites(named),
+            (Wave::Empty, true, None) => waiting.wave = Wave::ExclusiveWrite,
+            (Wave::NamedWrites(files), true, Some(named)) => files.extend(named),
+            _ => {}
         }
-
-        waiting.writes = writes;
-        waiting.files.extend(named.into_iter().flatten());
         waiting.calls.push((row, call));
         Outcome::Allowed
     }
 
     async fn run_waiting(self: &Arc<Self>, scope: &CallScope<'_>, waiting: &mut Waiting) -> Outcome {
         let calls = std::mem::take(&mut waiting.calls);
-        waiting.files.clear();
+        waiting.wave = Wave::Empty;
+        if calls.is_empty() {
+            return Outcome::Allowed;
+        }
         let outcomes =
             futures_util::future::join_all(calls.into_iter().map(|(row, call)| self.run_call(scope, row, call))).await;
 
@@ -437,7 +450,12 @@ fn unparsed(input: &Value) -> String {
 /// still write Markdown plans in its workspace's plans folder, and nowhere else. A read-only subagent runs any
 /// shell command, as opencode's explore does: an interpreter or script cannot be shown to only read, and its
 /// prompt keeps it to reading.
-fn read_only_refusal(plan: &Plan, context: &crate::tool::Context, tool: &dyn Tool, input: &Value) -> Option<String> {
+pub(in crate::session) fn read_only_refusal(
+    plan: &Plan,
+    context: &crate::tool::Context,
+    tool: &dyn Tool,
+    input: &Value,
+) -> Option<String> {
     let agent = &plan.session.agent;
     let found = plan.config.agent(agent).filter(|found| found.read_only)?;
     let trusted_shell = found.kind == AgentKind::Subagent && tool.permissions().contains(&"bash");

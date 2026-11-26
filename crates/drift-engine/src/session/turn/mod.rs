@@ -58,7 +58,7 @@ mod state;
 mod steps;
 pub mod warming;
 
-pub(super) use calls::read_only_reason;
+pub(super) use calls::{read_only_reason, read_only_refusal};
 use hooks::{AfterTool, BeforeTool};
 #[cfg(test)]
 use limits::waits;

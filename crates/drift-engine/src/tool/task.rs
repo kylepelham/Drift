@@ -83,6 +83,21 @@ impl Tool for Task {
         ctx.config.agent(&agent).is_some_and(|agent| agent.read_only)
     }
 
+    /// Read-only and background subagents launch alongside a shell command in the same reply rather than waiting behind it.
+    fn runs_alongside_write(&self, ctx: &Context, input: &Value) -> bool {
+        if self.stays_read_only(ctx, input) {
+            return true;
+        }
+        let Ok(parent) = delegating(ctx) else {
+            return false;
+        };
+        let agent = resumable(ctx, input).ok().flatten().map_or_else(
+            || input["subagent_type"].as_str().unwrap_or("general").to_string(),
+            |earlier| earlier.agent,
+        );
+        matches!(launch_mode(ctx, input, &agent, &parent), Ok((Mode::Background, _)))
+    }
+
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
             let description = required_str(&input, "description")?;

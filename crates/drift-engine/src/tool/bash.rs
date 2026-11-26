@@ -283,15 +283,17 @@ fn limits_note(limits: Limits) -> &'static str {
             "- Run commands in the foreground, even long builds and tests: one still running after the user's time ",
             "limit, or after a shorter `timeout` in milliseconds when you pass one, moves to the background by itself and the ",
             "result says its process id. A subagent's background commands stop when it finishes, so in one, pass a ",
-            "`timeout` that covers the whole build, up to an hour. Use `background: true` only for servers and watchers, or to run several ",
-            "commands at once or keep working while one runs; a command you would only wait for costs an extra call ",
-            "in the background. Use `process` to wait for a background command, read its output or stop it."
+            "`timeout` that covers the whole build, up to an hour. Use `background: true` for servers, watchers, ",
+            "several commands at once, or a long build/test when you also launch subagents or have other work to do ",
+            "while it runs; a command you would only wait for costs an extra call in the background. Use `process` to ",
+            "wait for a background command, read its output or stop it."
         ),
         (true, false) => concat!(
             "- Commands and their child processes are stopped after the user's time limit, or after `timeout` ",
             "milliseconds when you pass one; pass a larger `timeout` for a long build or test run. Use ",
-            "`background: true` only for servers and watchers, or to run several commands at once or keep working ",
-            "while one runs, then use `process` to wait for it, read its output or stop it."
+            "`background: true` for servers, watchers, several commands at once, or a long build/test when you also ",
+            "launch subagents or have other work to do while it runs, then use `process` to wait for it, read its ",
+            "output or stop it."
         ),
         (false, _) => concat!(
             "- Commands and their child processes are stopped after the user's time limit, or after `timeout` ",

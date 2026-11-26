@@ -104,6 +104,14 @@ impl Store {
         query_one(&self.read(), "id = ?1", &[task_id])
     }
 
+    pub fn task_for_call(&self, parent_session_id: &str, call_id: &str) -> rusqlite::Result<Option<TaskRecord>> {
+        query_one(
+            &self.read(),
+            "parent_session_id = ?1 AND call_id = ?2",
+            &[parent_session_id, call_id],
+        )
+    }
+
     /// The worker whose transcript is `session_id`, if it is one; the latest, when a worker was resumed.
     pub fn task_for_session(&self, session_id: &str) -> rusqlite::Result<Option<TaskRecord>> {
         query_one(&self.read(), "session_id = ?1 ORDER BY id DESC LIMIT 1", &[session_id])

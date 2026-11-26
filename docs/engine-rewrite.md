@@ -2617,14 +2617,17 @@ code until he picks.
   call; background workers and other sessions run alongside. The shadow-index lock serialises
   snapshot captures per workspace only; two sessions or workers editing one source file take turns
   through `tool::lock` (below).
-- The reply's leading run of `read`, `grep`, `glob` and `webfetch` calls starts while the reply still streams
-  (`session::early`), each as soon as its block closes, provided its arguments fit the schema and
-  every rule allows it without asking. The first call to any other tool ends the run, since a read
-  after a write, a command or a subagent must see what that did. The step still admits each call
-  as usual and takes the early result in its place; a reply that fails, is cut short or is stopped
-  drops them all, and what an early read read counts as read only once its result is used (it ran
-  against a copy of the session's read record). So reads overlap the rest of the reply without a
-  broken reply's calls ever reaching the model.
+- The reply's leading run of `read`, `grep`, `glob`, `webfetch`, and read-only or background `task` calls
+  starts while the reply still streams (`session::early`), each as soon as its block closes, provided its
+  arguments fit the schema, every rule allows it without asking, and (for `task`) no `before_tool` plugin hooks
+  are loaded. An unnamed write such as `bash` stops later reads from starting early but still allows read-only
+  or background `task` calls in the same reply to start early and run alongside it (`tool::Tool::runs_alongside_write`);
+  a named file edit or foreground writing call closes the early gate so later subagents wait for the edit.
+  The step still admits each call as usual and takes the early result in its place; a reply that fails, is cut
+  short or is stopped drops them all, stops and marks delivered any early-launched background task so it cannot
+  wake the conversation as an orphan, and what an early read read counts as read only once its result is used
+  (it ran against a copy of the session's read record). So reads and subagents overlap the rest of the reply
+  without a broken reply's calls ever reaching the model.
   `edit`, `write` and `apply_patch` refuse existing files the session has not `read`, and `write`
   refuses one whose size or modification time changed since this run last read or wrote it (the
   model's own edits, patches and a formatter that rewrote nothing keep it current); every

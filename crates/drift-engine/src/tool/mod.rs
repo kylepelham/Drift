@@ -140,6 +140,12 @@ pub trait Tool: Send + Sync {
         !self.call_mutates(input)
     }
 
+    /// Whether this call can start alongside an unnamed write (such as `bash`) in the same reply
+    /// instead of waiting for it to finish.
+    fn runs_alongside_write(&self, _ctx: &Context, _input: &Value) -> bool {
+        false
+    }
+
     /// The files a writing call will change, when it can say up front. `None` means anything might
     /// change, so the workspace is compared before and after instead.
     fn touches(&self, _ctx: &Context, _input: &Value) -> Option<Vec<PathBuf>> {
