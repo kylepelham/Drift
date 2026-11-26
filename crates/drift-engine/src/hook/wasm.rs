@@ -1173,6 +1173,84 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn locks_plugin_grants_contested_locks_in_fifo_order_and_drops_finished_waiters() {
+        let sandbox = crate::tool::tests::Sandbox::new("locks-plugin-fifo");
+        let Some((plugin, cache)) = locks(&sandbox).await else {
+            return;
+        };
+        let ask = |session: &str, worker: bool, input: serde_json::Value| crate::hook::ToolRequest {
+            session_id: session.into(),
+            workspace: String::new(),
+            agent: "general".into(),
+            tool: "lock".into(),
+            input,
+            waited_ms: 0,
+            worker,
+        };
+        let acquire = serde_json::json!({ "action": "acquire", "name": "gpu" });
+        let try_once = serde_json::json!({ "action": "acquire", "name": "gpu", "wait_seconds": 0 });
+        let release = serde_json::json!({ "action": "release", "name": "gpu" });
+
+        // Holder takes gpu; first, second and third queue behind it in order.
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_holder", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Done(text) if text.starts_with("Acquired gpu")
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_first", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Wait { status, .. } if status.contains("#1 in queue")
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_second", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Wait { status, .. } if status.contains("#2 in queue")
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_third", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Wait { status, .. } if status.contains("#3 in queue")
+        ));
+
+        // Holder releases gpu: neither a brand-new caller nor ses_second may cut ahead of ses_first.
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_holder", true, release.clone())).await,
+            crate::hook::ToolAnswer::Done(text) if text == "Released gpu."
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_cutter", true, try_once)).await,
+            crate::hook::ToolAnswer::Failed(why) if why.contains("ses_first")
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_second", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Wait { status, .. } if status.contains("#2 in queue") && status.contains("ses_first")
+        ));
+
+        // ses_first claims gpu, then ses_second finishes as an idle worker and drops out of the queue.
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_first", true, acquire.clone())).await,
+            crate::hook::ToolAnswer::Done(text) if text.starts_with("Acquired gpu")
+        ));
+        plugin
+            .session(&SessionEvent {
+                id: "ses_second".into(),
+                workspace: String::new(),
+                title: String::new(),
+                agent: "general".into(),
+                kind: SessionKind::Idle,
+            })
+            .await;
+
+        // Once ses_first releases, ses_third is now #1 and claims gpu cleanly.
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_first", true, release)).await,
+            crate::hook::ToolAnswer::Done(text) if text == "Released gpu."
+        ));
+        assert!(matches!(
+            plugin.call_tool(&ask("ses_third", true, acquire)).await,
+            crate::hook::ToolAnswer::Done(text) if text.starts_with("Acquired gpu")
+        ));
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+
+    #[tokio::test]
     async fn a_plugin_that_trapped_is_started_afresh_and_guards_the_next_call() {
         let Some(path) = guard() else { return };
         let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));

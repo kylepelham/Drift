@@ -281,10 +281,12 @@ tools are, under the tool's own name. Their calls pass through every plugin's `b
 programs.
 
 `plugins/locks` is that plugin: one `lock` tool to `acquire`, `release` or `list` named locks shared
-by every conversation and subagent, such as a merge or benchmark lock. Acquiring waits through
-`wait` answers until the lock is free (or `wait_seconds` runs out; 0 tries once), and acquiring a lock
-the session already holds starts its time over. A lock frees itself after `ttl_minutes` (60 by
-default, at most 1440; `wait_seconds` is at most 3600), when its holder is deleted, and when a subagent holding it finishes; a conversation keeps
+by every conversation and subagent, such as a merge or benchmark lock. Acquiring waits in FIFO order
+through `wait` answers until the lock is free (or `wait_seconds` runs out; 0 tries once), keeping a
+queued waiter's spot across short retries while dropping dead or idle waiters so newcomers cannot cut
+in line and abandoned waiters never stall the queue. Acquiring a lock the session already holds starts
+its time over. A lock frees itself after `ttl_minutes` (60 by default, at most 1440; `wait_seconds` is
+at most 3600), when its holder is deleted, and when a subagent holding it finishes; a conversation keeps
 its locks between turns. Releasing another session's lock needs `force`, for a holder that is gone,
 such as one Drift stopped by restarting. Locks live in the plugin's store, so a restart keeps them.
 
