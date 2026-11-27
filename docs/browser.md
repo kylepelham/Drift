@@ -346,7 +346,9 @@ the credential is refused.
   text: `mouse` (with `buttons`, the buttons held, so a move with one held drags), `key`, `text`, `select`,
   `close`, `newPage`, `navigate`, `dialog`, `fit`. Frames flow only
   while at least one view socket is open, and only for the active page. Input is applied in the order it was
-  sent; pointer moves and wheel turns that queue while the browser is busy fold into the last move and one summed
+  sent, except `navigate` and `newPage`, which run in their own order beside it: a navigation waits up to 15 s for
+  its page to load, and a page that never finished loading held every wheel turn, click and key behind it until
+  the pane was reopened. Pointer moves and wheel turns that queue while the browser is busy fold into the last move and one summed
   turn. Firefox answers each `input.performActions` before the next can start, so without this a high-refresh
   pointer (about 200 moves a second) left Camoufox seconds behind under load; Chrome folds them itself.
 - `GET /browser/engines` each engine's status, program and download progress;

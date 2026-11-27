@@ -161,6 +161,8 @@ pub(crate) async fn apply_inputs(
     notices: mpsc::UnboundedSender<Notice>,
 ) {
     let reported = Arc::new(std::sync::Mutex::new(Clipboard::default()));
+    let (loads, waiting) = mpsc::unbounded_channel();
+    tokio::spawn(apply_loads(driver.clone(), waiting));
     while let Some(first) = queued.recv().await {
         let mut batch = vec![first];
         while let Ok(next) = queued.try_recv() {
@@ -168,6 +170,10 @@ pub(crate) async fn apply_inputs(
         }
 
         for input in coalesce(batch) {
+            if loads_page(&input) {
+                let _ = loads.send(input);
+                continue;
+            }
             // A busy page answers late, and the input must not wait on it; that input is then not followed.
             let before = match may_copy(&input) {
                 true => tokio::time::timeout(CLIPBOARD_BEFORE_WAIT, driver.clipboard())
@@ -186,6 +192,17 @@ pub(crate) async fn apply_inputs(
             }
         }
     }
+}
+
+/// Navigations and new tabs wait on the network, so they run in their own order and never hold the pointer or keys.
+async fn apply_loads(driver: Arc<dyn Driver>, mut queued: mpsc::UnboundedReceiver<ViewInput>) {
+    while let Some(input) = queued.recv().await {
+        let _ = driver.input(input).await;
+    }
+}
+
+fn loads_page(input: &ViewInput) -> bool {
+    matches!(input, ViewInput::Navigate { .. } | ViewInput::NewPage {})
 }
 
 /// The longest an input waits for the clipboard as it was before it.
@@ -588,5 +605,104 @@ mod tests {
         assert_eq!(pane_viewport(0.0, 800.0), None);
         assert_eq!(pane_viewport(f64::NAN, 800.0), None);
         assert_eq!(pane_viewport(f64::INFINITY, 800.0), None);
+    }
+
+    /// Records what reaches the browser; a navigation waits until the test lets its page load.
+    struct Slow {
+        common: super::super::driver::Common,
+        seen: std::sync::Mutex<Vec<String>>,
+        loaded: tokio::sync::Notify,
+    }
+
+    #[async_trait::async_trait]
+    impl Driver for Slow {
+        fn common(&self) -> &super::super::driver::Common {
+            &self.common
+        }
+        fn tabs(&self) -> Vec<Arc<dyn super::super::driver::Tab>> {
+            Vec::new()
+        }
+        fn active(&self) -> Option<String> {
+            None
+        }
+        async fn open_tab(&self, _url: &str) -> Result<Arc<dyn super::super::driver::Tab>, String> {
+            Err("unused".into())
+        }
+        async fn select(&self, _id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        async fn close_tab(&self, _id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        async fn refresh(&self) {}
+        fn viewers_changed(&self) {}
+        fn stop(&self) {}
+        fn kill(&self) {}
+        async fn input(&self, input: ViewInput) -> Result<(), String> {
+            let name = match &input {
+                ViewInput::Navigate { url } => format!("navigate {url}"),
+                ViewInput::NewPage {} => "new page".into(),
+                ViewInput::Mouse(mouse) => format!("mouse {}", mouse.event),
+                other => format!("{other:?}"),
+            };
+            self.seen.lock().unwrap().push(format!("start {name}"));
+            if name == "navigate http://slow" {
+                self.loaded.notified().await;
+            }
+            self.seen.lock().unwrap().push(format!("end {name}"));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_navigation_never_holds_the_pointer_and_loads_keep_their_order() {
+        let spec = super::super::driver::Spec {
+            session_id: "ses_view".into(),
+            kind: super::super::Kind::Chrome,
+            storage: super::super::Storage::Isolated,
+            window: super::super::Window::Hidden,
+            program: "chrome".into(),
+            driver: None,
+            profile: None,
+            integrated_auth: Vec::new(),
+        };
+        let slow = Arc::new(Slow {
+            common: super::super::driver::Common::new(std::sync::Weak::new(), spec),
+            seen: Default::default(),
+            loaded: tokio::sync::Notify::new(),
+        });
+        let (inputs, queued) = mpsc::unbounded_channel();
+        let (notices, _notice) = mpsc::unbounded_channel();
+        tokio::spawn(apply_inputs(slow.clone(), queued, notices));
+
+        inputs
+            .send(ViewInput::Navigate {
+                url: "http://slow".into(),
+            })
+            .unwrap();
+        inputs.send(ViewInput::NewPage {}).unwrap();
+        inputs.send(mouse("wheel", 1.0, Some(100.0), 0)).unwrap();
+        let wheeled = async {
+            while !slow.seen.lock().unwrap().contains(&"end mouse wheel".to_string()) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(2), wheeled)
+            .await
+            .expect("the wheel reaches the page while the navigation still loads");
+        assert!(!slow.seen.lock().unwrap().contains(&"start new page".to_string()));
+
+        slow.loaded.notify_one();
+        let opened = async {
+            while !slow.seen.lock().unwrap().contains(&"end new page".to_string()) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(2), opened)
+            .await
+            .unwrap();
+        let seen = slow.seen.lock().unwrap().clone();
+        let at = |name: &str| seen.iter().position(|entry| entry == name).unwrap();
+        assert!(at("end navigate http://slow") < at("start new page"), "{seen:?}");
     }
 }
