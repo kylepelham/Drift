@@ -445,17 +445,18 @@ test("renaming an MCP server is the engine's one step, and a taken name changes 
 test("action agents are listed for Settings but hidden from the composer, with their pins and prompts", async () => {
     const config = {
         agents: [
-            { name: "build", description: "", builtin: true, kind: "primary" },
+            { name: "build", description: "", source: "builtin", kind: "primary" },
             {
                 name: "title",
                 description: "",
-                builtin: true,
+                source: "builtin",
                 kind: "action",
                 prompt: "Name it.",
                 model: { provider: "openai", model: "gpt-5-nano" },
             },
-            { name: "explore", description: "", builtin: true, kind: "subagent", prompt: "Search." },
+            { name: "explore", description: "", source: "user", kind: "subagent", prompt: "Search." },
         ],
+        disabledAgents: [{ name: "plan", source: "user" }],
         commands: [],
         skills: [],
     };
@@ -470,9 +471,13 @@ test("action agents are listed for Settings but hidden from the composer, with t
     expect(build!.mode).toBe("primary");
     expect(explore!.mode).toBe("subagent");
     expect(explore!.prompt).toBe("Search.");
+    expect(explore!.source).toBe("user");
     expect(title!.hidden).toBeTrue();
+    expect(title!.action).toBeTrue();
+    expect(build!.action).toBeFalse();
     expect(title!.prompt).toBe("Name it.");
     expect(title!.model).toEqual({ providerID: "openai", modelID: "gpt-5-nano" });
+    expect(h.state.disabledAgents).toEqual([{ name: "plan", source: "user" }]);
 });
 
 test("a skill's documented choices reach the slash menu, and an MCP prompt's arguments are its usage", async () => {

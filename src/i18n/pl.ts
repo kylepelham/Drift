@@ -478,6 +478,37 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Puste agenty dziedziczą prompt wybranej rodziny modeli.",
     "drift.settings.prompts.saved": "Zapisano. Aktywne sesje zastosują zmiany po zakończeniu.",
     "drift.settings.prompts.systemPrompt": "Prompt systemowy",
+    "drift.settings.agents.new": "Nowy agent",
+    "drift.settings.agents.newDescription":
+        "Zapisany jako plik w ~/.config/drift/agents dla każdego obszaru roboczego. Ustaw jego model, narzędzia i uprawnienia, gdy zostanie utworzony.",
+    "drift.settings.agents.create": "Utwórz",
+    "drift.settings.agents.identity": "Agent",
+    "drift.settings.agents.name": "Nazwa",
+    "drift.settings.agents.nameHint": "Małe litery, cyfry, myślniki i podkreślenia.",
+    "drift.settings.agents.nameInvalid":
+        "Nazwa musi składać się z małych liter, cyfr, myślników i podkreśleń oraz zaczynać się od litery lub cyfry.",
+    "drift.settings.agents.nameTaken": "Agent o nazwie {{name}} już istnieje.",
+    "drift.settings.agents.description": "Opis",
+    "drift.settings.agents.descriptionHint": "Co robi. Modele czytają to, aby zdecydować, kiedy przekazać mu zadanie.",
+    "drift.settings.agents.kind": "Działa jako",
+    "drift.settings.agents.kindHint":
+        "Wybierany w polu wpisywania, otrzymujący zadania od innych agentów lub jedno i drugie.",
+    "drift.settings.agents.kind.all": "Jedno i drugie",
+    "drift.settings.agents.kind.primary": "Tylko rozmowy",
+    "drift.settings.agents.kind.subagent": "Tylko podagent",
+    "drift.settings.agents.promptPlaceholder": "Co ten agent robi i jak działa.",
+    "drift.settings.agents.delete": "Usuń agenta",
+    "drift.settings.agents.confirmDelete": "Usunąć?",
+    "drift.settings.agents.disable": "Wyłącz",
+    "drift.settings.agents.confirmDisable": "Wyłączyć?",
+    "drift.settings.agents.enable": "Włącz",
+    "drift.settings.agents.disabledGroup": "Wyłączone",
+    "drift.settings.agents.disabledBy.user":
+        "Wyłączone przez ~/.config/drift/agents/{{name}}.md. Włączenie usuwa ten plik.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Wyłączone przez .drift/agents/{{name}}.md tego obszaru roboczego. Edytuj lub usuń ten plik, aby je włączyć.",
+    "drift.settings.agents.disabledBy.bundle": "Wyłączone przez pakiet. Wyłącz pakiet, aby je włączyć.",
+    "drift.settings.agents.source.bundle": "Z pakietu",
     "drift.slash.fork": "Rozgałęź stabilny aktywny kontekst",
     "drift.slash.fork.active": "Aktywny kontekst",
     "drift.slash.fork.active.description":

@@ -217,8 +217,9 @@ fn assert_layered_agents(config: &Config) {
         })
     );
     assert_eq!(reviewer.prompt, "You review.");
-    assert!(
-        !config.agent("plan").unwrap().builtin,
+    assert_eq!(
+        config.agent("plan").unwrap().source,
+        crate::config::AgentSource::Workspace,
         "a project agent replaces the built-in of the same name"
     );
 }

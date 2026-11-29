@@ -475,6 +475,37 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Tomme agenter arver prompten til den valgte modellfamilien.",
     "drift.settings.prompts.saved": "Lagret. Aktive sesjoner tar i bruk endringene når de er ferdige.",
     "drift.settings.prompts.systemPrompt": "Systemprompt",
+    "drift.settings.agents.new": "Ny agent",
+    "drift.settings.agents.newDescription":
+        "Lagres som en fil i ~/.config/drift/agents for alle arbeidsområder. Angi modell, verktøy og tillatelser når den er opprettet.",
+    "drift.settings.agents.create": "Opprett",
+    "drift.settings.agents.identity": "Agent",
+    "drift.settings.agents.name": "Navn",
+    "drift.settings.agents.nameHint": "Små bokstaver, sifre, bindestreker og understreker.",
+    "drift.settings.agents.nameInvalid":
+        "Et navn består av små bokstaver, sifre, bindestreker og understreker, og starter med en bokstav eller et siffer.",
+    "drift.settings.agents.nameTaken": "Det finnes allerede en agent med navnet {{name}}.",
+    "drift.settings.agents.description": "Beskrivelse",
+    "drift.settings.agents.descriptionHint":
+        "Hva den gjør. Modeller leser dette for å avgjøre når den skal tildeles en oppgave.",
+    "drift.settings.agents.kind": "Kjører som",
+    "drift.settings.agents.kindHint": "Valgt i skrivefeltet, tildelt oppgaver av andre agenter, eller begge deler.",
+    "drift.settings.agents.kind.all": "Begge",
+    "drift.settings.agents.kind.primary": "Kun samtaler",
+    "drift.settings.agents.kind.subagent": "Kun underagent",
+    "drift.settings.agents.promptPlaceholder": "Hva denne agenten gjør og hvordan den fungerer.",
+    "drift.settings.agents.delete": "Slett agent",
+    "drift.settings.agents.confirmDelete": "Slette?",
+    "drift.settings.agents.disable": "Slå av",
+    "drift.settings.agents.confirmDisable": "Slå av?",
+    "drift.settings.agents.enable": "Slå på",
+    "drift.settings.agents.disabledGroup": "Slått av",
+    "drift.settings.agents.disabledBy.user":
+        "Slått av av ~/.config/drift/agents/{{name}}.md. Å slå den på sletter den filen.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Slått av av dette arbeidsområdets .drift/agents/{{name}}.md. Rediger eller slett den filen for å slå den på.",
+    "drift.settings.agents.disabledBy.bundle": "Slått av av en pakke. Slå av pakken for å slå den på.",
+    "drift.settings.agents.source.bundle": "Fra en pakke",
     "drift.slash.fork": "Forgren stabil aktiv kontekst",
     "drift.slash.fork.active": "Aktiv kontekst",
     "drift.slash.fork.active.description":

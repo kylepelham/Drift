@@ -476,6 +476,38 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Boş ajanlar seçili model ailesinin istemini devralır.",
     "drift.settings.prompts.saved": "Kaydedildi. Etkin oturumlar değişiklikleri bitirdiklerinde uygular.",
     "drift.settings.prompts.systemPrompt": "Sistem istemi",
+    "drift.settings.agents.new": "Yeni ajan",
+    "drift.settings.agents.newDescription":
+        "Tüm çalışma alanları için ~/.config/drift/agents içinde bir dosya olarak kaydedilir. Oluşturulduktan sonra modelini, araçlarını ve izinlerini ayarlayın.",
+    "drift.settings.agents.create": "Oluştur",
+    "drift.settings.agents.identity": "Ajan",
+    "drift.settings.agents.name": "Ad",
+    "drift.settings.agents.nameHint": "Küçük harfler, rakamlar, tireler ve alt çizgiler.",
+    "drift.settings.agents.nameInvalid":
+        "Ad bir harf veya rakamla başlamalı; yalnızca küçük harfler, rakamlar, tireler ve alt çizgilerden oluşmalıdır.",
+    "drift.settings.agents.nameTaken": "{{name}} adında bir ajan zaten var.",
+    "drift.settings.agents.description": "Açıklama",
+    "drift.settings.agents.descriptionHint":
+        "Ne yaptığı. Modeller bir görevi ne zaman buna devredeceklerine karar vermek için bunu okur.",
+    "drift.settings.agents.kind": "Çalışma şekli",
+    "drift.settings.agents.kindHint":
+        "Yazma alanından seçilir, diğer ajanlar tarafından görev verilir veya her ikisi birden.",
+    "drift.settings.agents.kind.all": "Her ikisi de",
+    "drift.settings.agents.kind.primary": "Yalnızca konuşmalar",
+    "drift.settings.agents.kind.subagent": "Yalnızca alt ajan",
+    "drift.settings.agents.promptPlaceholder": "Bu ajanın ne yaptığı ve nasıl çalıştığı.",
+    "drift.settings.agents.delete": "Ajanı sil",
+    "drift.settings.agents.confirmDelete": "Silinsin mi?",
+    "drift.settings.agents.disable": "Kapat",
+    "drift.settings.agents.confirmDisable": "Kapatılsın mı?",
+    "drift.settings.agents.enable": "Aç",
+    "drift.settings.agents.disabledGroup": "Kapalı",
+    "drift.settings.agents.disabledBy.user":
+        "~/.config/drift/agents/{{name}}.md tarafından kapatıldı. Açmak bu dosyayı siler.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Bu çalışma alanının .drift/agents/{{name}}.md dosyası tarafından kapatıldı. Açmak için o dosyayı düzenleyin veya silin.",
+    "drift.settings.agents.disabledBy.bundle": "Bir paket tarafından kapatıldı. Açmak için paketi kapatın.",
+    "drift.settings.agents.source.bundle": "Bir paketten",
     "drift.slash.fork": "Kararlı etkin bağlamı dallandır",
     "drift.slash.fork.active": "Etkin bağlam",
     "drift.slash.fork.active.description":

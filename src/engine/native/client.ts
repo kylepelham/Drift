@@ -18,6 +18,7 @@ export type Bundle = components["schemas"]["Bundle"];
 export type InstallBundle = components["schemas"]["InstallBundle"];
 export type BundlePartKind = components["schemas"]["BundlePartKind"];
 export type UserSkill = components["schemas"]["UserSkill"];
+export type NewAgent = components["schemas"]["NewAgent"];
 export type NewWorkspace = components["schemas"]["NewWorkspace"];
 export type Frame = components["schemas"]["Frame"];
 export type Envelope = components["schemas"]["Envelope"];
@@ -175,6 +176,9 @@ export function createClient(target: Target) {
         fetchRegistry: (source: string) =>
             request<unknown>("GET", `/registries/fetch?${new URLSearchParams({ source })}`),
         basePrompts: () => request<Json<"listBasePrompts", 200>>("GET", "/prompts"),
+        createAgent: (body: NewAgent) => request<void>("POST", "/agents", body),
+        disableAgent: (name: string) => request<void>("POST", `/agents/${encodeURIComponent(name)}/disable`),
+        deleteAgentFile: (name: string) => request<void>("DELETE", `/agents/${encodeURIComponent(name)}`),
         plugins: () => request<Json<"listPlugins", 200>>("GET", "/plugins"),
         grammars: () => request<Json<"listGrammars", 200>>("GET", "/grammars"),
         reloadPlugins: () => request<Json<"reloadPlugins", 200>>("POST", "/plugins/reload"),

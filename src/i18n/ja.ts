@@ -475,6 +475,38 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "空のエージェントは選択したモデルファミリーのプロンプトを継承します。",
     "drift.settings.prompts.saved": "保存しました。アクティブなセッションは終了時に変更を適用します。",
     "drift.settings.prompts.systemPrompt": "システムプロンプト",
+    "drift.settings.agents.new": "新規エージェント",
+    "drift.settings.agents.newDescription":
+        "すべてのワークスペース向けに ~/.config/drift/agents 内のファイルとして保存されます。作成後にモデル、ツール、権限を設定できます。",
+    "drift.settings.agents.create": "作成",
+    "drift.settings.agents.identity": "エージェント",
+    "drift.settings.agents.name": "名前",
+    "drift.settings.agents.nameHint": "小文字の英字、数字、ダッシュ、アンダースコアを使用できます。",
+    "drift.settings.agents.nameInvalid":
+        "名前には小文字の英字、数字、ダッシュ、アンダースコアを使用し、英字または数字で始める必要があります。",
+    "drift.settings.agents.nameTaken": "{{name}} という名前のエージェントはすでに存在します。",
+    "drift.settings.agents.description": "説明",
+    "drift.settings.agents.descriptionHint":
+        "エージェントの役割。モデルはこれを確認して、いつタスクを渡すかを判断します。",
+    "drift.settings.agents.kind": "実行形式",
+    "drift.settings.agents.kindHint": "入力欄で選択、他のエージェントからタスクを渡される、またはその両方。",
+    "drift.settings.agents.kind.all": "両方",
+    "drift.settings.agents.kind.primary": "会話のみ",
+    "drift.settings.agents.kind.subagent": "サブエージェントのみ",
+    "drift.settings.agents.promptPlaceholder": "このエージェントの役割と動作方法。",
+    "drift.settings.agents.delete": "エージェントを削除",
+    "drift.settings.agents.confirmDelete": "削除しますか？",
+    "drift.settings.agents.disable": "オフにする",
+    "drift.settings.agents.confirmDisable": "オフにしますか？",
+    "drift.settings.agents.enable": "オンにする",
+    "drift.settings.agents.disabledGroup": "オフ",
+    "drift.settings.agents.disabledBy.user":
+        "~/.config/drift/agents/{{name}}.md によってオフになっています。オンにするとそのファイルは削除されます。",
+    "drift.settings.agents.disabledBy.workspace":
+        "このワークスペースの .drift/agents/{{name}}.md によってオフになっています。オンにするには、そのファイルを編集または削除してください。",
+    "drift.settings.agents.disabledBy.bundle":
+        "バンドルによってオフになっています。オンにするには、そのバンドルをオフにしてください。",
+    "drift.settings.agents.source.bundle": "バンドルから",
     "drift.slash.fork": "安定したアクティブコンテキストをフォーク",
     "drift.slash.fork.active": "アクティブなコンテキスト",
     "drift.slash.fork.active.description":

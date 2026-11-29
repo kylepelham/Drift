@@ -372,6 +372,16 @@ Every job the engine does can run on its own model, chosen under Settings > Prom
   one that cannot run a conversation leaves `build`, and with `build` disabled the first visible agent
   that runs conversations, as opencode falls back); the import carries opencode's
   `default_agent` over. The composer still opens on the agent last picked.
+- Settings > Prompts adds, deletes and turns off agents through `crates/drift-engine/src/config/agent_files.rs`,
+  only ever in the user's `~/.config/drift/agents`: `POST /agents` writes `<name>.md` (description, `mode`,
+  prompt; a name a file or a built-in already has is a 409), `POST /agents/{name}/disable` writes a
+  `disable: true` file (refused for actions), and `DELETE /agents/{name}` removes the user's file, which
+  deletes their agent or turns a disabled one back on. A file is never overwritten. Each agent in the
+  workspace config carries its `source` (`builtin`, `bundle`, `user`, `workspace`), the last definition
+  read winning, and `disabledAgents` lists what a file turned off and which kind of file did, so Settings
+  offers Delete only for `user` agents, Turn off only for built-in and bundle ones, and Turn on only for
+  the user's own disable files. A later definition (a workspace's file after the user's disable) brings
+  the agent back and drops it from `disabledAgents`.
 - Settings overrides are stored by the shell (`prompt_override`, key `agent:<name>`, value
   `{ model: "provider/model", prompt }`). The shell hands them to the engine with
   `Engine::set_agent_overrides` at startup and after every save or reset. An empty `model` means

@@ -1,6 +1,7 @@
 //! What a workspace tells the engine: drift.json, agents, commands, skills and instruction files.
 
 mod agent;
+pub mod agent_files;
 mod archive;
 mod arguments;
 pub mod bundles;
@@ -23,7 +24,7 @@ mod errors_tests;
 #[cfg(test)]
 mod tests;
 
-pub use agent::{Agent, AgentError, AgentKind, CacheTtl};
+pub use agent::{Agent, AgentError, AgentKind, AgentSource, CacheTtl, DisabledAgent};
 pub use command::{Command, highest_placeholder, split_arguments};
 pub(crate) use discovery::{HOME_SKILL_DIRS, skill_files, skill_folders};
 pub use discovery::{body, clip, home, in_repository, is_instruction_file, nested_instructions};
@@ -115,6 +116,9 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub project_allows: Vec<Rule>,
     pub agents: Vec<Agent>,
+    /// Agents a file turned off, so Settings can show them and turn the user's own back on.
+    #[serde(default)]
+    pub disabled_agents: Vec<DisabledAgent>,
     pub commands: Vec<Command>,
     pub skills: Vec<Skill>,
     pub instructions: Vec<Instruction>,
@@ -449,8 +453,13 @@ impl Config {
     }
 
     fn apply_dir(&mut self, dir: &Path, within: Option<&Path>) {
+        let source = if within.is_some() {
+            AgentSource::Workspace
+        } else {
+            AgentSource::User
+        };
         for (name, document) in markdown_files(&dir.join("agents"), within) {
-            self.apply_agent(name, document);
+            self.apply_agent(name, document, source);
         }
 
         for (name, document) in markdown_files(&dir.join("commands"), within) {
@@ -479,7 +488,7 @@ impl Config {
     fn apply_bundle(&mut self, bundle: &bundles::Active) {
         for item in bundle.agents() {
             if let Some(text) = bundle.text(&item.path) {
-                self.apply_agent(item.name.clone(), frontmatter::parse(&text));
+                self.apply_agent(item.name.clone(), frontmatter::parse(&text), AgentSource::Bundle);
             }
         }
         for item in bundle.commands() {
@@ -518,7 +527,7 @@ impl Config {
         }
     }
 
-    fn apply_agent(&mut self, name: String, document: frontmatter::Document) {
+    fn apply_agent(&mut self, name: String, document: frontmatter::Document, source: AgentSource) {
         // Engine actions cannot be disabled because title generation and compaction depend on them.
         if document.field("disable").is_some_and(|value| value.trim() == "true") {
             if self.agent(&name).is_some_and(|agent| agent.kind == AgentKind::Action) {
@@ -526,6 +535,8 @@ impl Config {
                     .push(format!("agent {name}: disable ignored; Drift needs it for {name}s"));
             } else {
                 self.agents.retain(|agent| agent.name != name);
+                self.disabled_agents.retain(|disabled| disabled.name != name);
+                self.disabled_agents.push(DisabledAgent { name, source });
             }
             return;
         }
@@ -550,7 +561,7 @@ impl Config {
             prompt: document.body.trim().into(),
             model: document.field("model").and_then(|model| parse_model(&model)),
             tools: agent_tools(&document),
-            builtin: false,
+            source,
             kind: self.workspace_kind(&name, document.field("mode").as_deref()),
             background: document.field("background").and_then(|value| value.trim().parse().ok()),
             read_only: document.field("read_only").is_some_and(|value| value.trim() == "true"),
@@ -563,6 +574,7 @@ impl Config {
         };
 
         self.agents.retain(|agent| agent.name != name);
+        self.disabled_agents.retain(|disabled| disabled.name != name);
         self.agents.push(agent);
     }
 
@@ -667,7 +679,7 @@ fn builtin_agents() -> Vec<Agent> {
         prompt: prompt.trim().into(),
         model: None,
         tools: tools.iter().map(ToString::to_string).collect(),
-        builtin: true,
+        source: AgentSource::Builtin,
         kind,
         background: None,
         read_only: false,

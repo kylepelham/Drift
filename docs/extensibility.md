@@ -614,7 +614,10 @@ Built-in subagents are `general` (the default `task` type, full tools) and `expl
 search); a workspace `.drift/agents/<name>.md` with `mode: subagent` adds another. All appear in
 Settings > Prompts with their prompts and model pickers, never in the composer. A workspace agent
 with `mode: all`, or no `mode` at all (as opencode reads one), is both: in the composer and offered
-for delegation. `hidden: true` keeps one out of the composer; `disable: true` removes it. The engine runs a
+for delegation. `hidden: true` keeps one out of the composer; `disable: true` removes it. Settings >
+Prompts creates an agent as a file in `~/.config/drift/agents` (name, description, runs as, prompt),
+deletes the user's own, and turns a built-in or bundle agent off with a `disable: true` file there,
+listed under "Turned off" until it is turned on again; a workspace's own files are only shown. The engine runs a
 `task` subagent on its agent's pinned model, falling back to the parent's; the call may name another
 `model` and an `effort`. `cacheTtl: 5m` or `1h` fixes how long its runs keep their prompt cache, over
 Settings > Execution > Prompt cache > Subagent cache.

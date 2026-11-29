@@ -1,10 +1,10 @@
 import { agentConfig, agentGroups, configOf, draftOf, reasoningLevels, sameDraft } from "./settings-agent-drafts";
-import { createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show, untrack, type JSX } from "solid-js";
 import { agentModelCapability, agentModelOptions } from "../state/agent-models";
+import { EditorHeader, ListGroup, ListItem } from "./settings-prompt-list";
 import { AddRule, newRule, RuleList } from "./settings-permission-rules";
 import { SettingsGroup, SettingsRow } from "./settings-controls";
 import { ServerRows, ToolRows } from "./settings-prompt-tools";
-import { ListGroup, ListItem } from "./settings-prompt-list";
 import { reasoningLevelLabel, t } from "../state/i18n";
 import { activeWorkspace } from "../state/workspaces";
 import { createStore } from "solid-js/store";
@@ -18,9 +18,17 @@ import {
     savePromptOverride,
     type PromptSnapshot,
 } from "../state/prompts";
+import {
+    AgentFileAction,
+    agentSourceNote,
+    DisabledAgentPanel,
+    NewAgentForm,
+    NewAgentItem,
+} from "./settings-agent-files";
 
 import type { AgentDraft } from "./settings-agent-drafts";
 import type { components } from "../engine/native/types";
+import type { NewAgent } from "../engine/native/client";
 import type { AgentInfo } from "../engine/store";
 
 type BasePrompts = components["schemas"]["BasePrompts"];
@@ -149,9 +157,54 @@ export function PromptsSection() {
         });
     }
 
+    async function createAgent(created: NewAgent) {
+        await engine.actions.createAgent(created);
+        await engine.actions.refreshAgents();
+        select(`agent:${created.name}`);
+    }
+
+    /** Removes the user's file; a Settings override goes with it unless another definition of the agent remains. */
+    async function removeAgentFile(name: string) {
+        await engine.actions.deleteAgentFile(name);
+        await engine.actions.refreshAgents();
+        const [remains, overridden] = untrack(() => [!!agent(name), !!override(name)]);
+        if (!remains && overridden) await resetPromptOverride(`agent:${name}`);
+        await loadSnapshot();
+        setAgentDrafts(name, undefined!);
+        select(remains ? `agent:${name}` : "base:all");
+    }
+
+    function deleteAgent(name: string) {
+        void run(() => removeAgentFile(name), false);
+    }
+
+    function disableAgent(name: string) {
+        void run(async () => {
+            await engine.actions.disableAgent(name);
+            await engine.actions.refreshAgents();
+            setAgentDrafts(name, undefined!);
+            select(`disabled:${name}`);
+        }, false);
+    }
+
+    function enableAgent(name: string) {
+        void run(async () => {
+            await engine.actions.deleteAgentFile(name);
+            await engine.actions.refreshAgents();
+            select(`agent:${name}`);
+        }, false);
+    }
+
     const groups = createMemo(() => agentGroups(engine.state.agents));
     const selectedBase = () => (selected().startsWith("base:") ? selected().slice(5) : undefined);
     const selectedAgent = () => (selected().startsWith("agent:") ? agent(selected().slice(6)) : undefined);
+    const selectedDisabled = () =>
+        selected().startsWith("disabled:")
+            ? engine.state.disabledAgents.find((item) => item.name === selected().slice(9))
+            : undefined;
+    const taken = (name: string) =>
+        engine.state.agents.some((item) => item.name === name) ||
+        engine.state.disabledAgents.some((item) => item.name === name);
 
     return (
         <div class="flex flex-col gap-6 sm:flex-row">
@@ -187,8 +240,37 @@ export function PromptsSection() {
                         </ListGroup>
                     )}
                 </For>
+                <Show when={engine.state.disabledAgents.length}>
+                    <ListGroup title={t("drift.settings.agents.disabledGroup")}>
+                        <For each={engine.state.disabledAgents}>
+                            {(item) => (
+                                <ListItem
+                                    label={item.name}
+                                    active={selected() === `disabled:${item.name}`}
+                                    customized={false}
+                                    unsaved={false}
+                                    onSelect={() => select(`disabled:${item.name}`)}
+                                />
+                            )}
+                        </For>
+                    </ListGroup>
+                </Show>
+                <NewAgentItem active={selected() === "new"} onSelect={() => select("new")} />
             </nav>
             <div class="min-w-0 flex-1">
+                <Show when={selected() === "new"}>
+                    <NewAgentForm taken={taken} onCreate={createAgent} />
+                </Show>
+                <Show when={selectedDisabled()}>
+                    {(item) => (
+                        <DisabledAgentPanel
+                            agent={item()}
+                            busy={saving()}
+                            error={error()}
+                            onEnable={() => enableAgent(item().name)}
+                        />
+                    )}
+                </Show>
                 <Show when={selectedBase()}>
                     {(id) => (
                         <BaseEditor
@@ -221,13 +303,21 @@ export function PromptsSection() {
                             toolNames={toolNames()}
                             status={<Status error={error()} saved={saved()} />}
                             actions={
-                                <Actions
-                                    saving={saving()}
-                                    dirty={agentDirty(item().name)}
-                                    resettable={!!override(item().name) || agentDirty(item().name)}
-                                    onSave={() => saveAgent(item().name)}
-                                    onReset={() => resetAgent(item().name)}
-                                />
+                                <>
+                                    <AgentFileAction
+                                        agent={item()}
+                                        busy={saving()}
+                                        onDelete={() => deleteAgent(item().name)}
+                                        onDisable={() => disableAgent(item().name)}
+                                    />
+                                    <Actions
+                                        saving={saving()}
+                                        dirty={agentDirty(item().name)}
+                                        resettable={!!override(item().name) || agentDirty(item().name)}
+                                        onSave={() => saveAgent(item().name)}
+                                        onReset={() => resetAgent(item().name)}
+                                    />
+                                </>
                             }
                             onChange={(change) =>
                                 setAgentDrafts(item().name, { ...agentDraft(item().name), ...change })
@@ -236,23 +326,6 @@ export function PromptsSection() {
                     )}
                 </Show>
             </div>
-        </div>
-    );
-}
-
-/** Shows the selected item's title, description, and save/reset actions. */
-function EditorHeader(props: { title: string; description?: string; actions: JSX.Element }) {
-    return (
-        <div class="mb-6 flex items-start gap-4">
-            <div class="min-w-0 flex-1">
-                <div class="truncate text-base font-semibold text-ink">{props.title}</div>
-                <Show when={props.description}>
-                    <div class="mt-1 text-[length:calc(0.78rem*var(--settings-scale,1))] leading-relaxed text-ink-faint">
-                        {props.description}
-                    </div>
-                </Show>
-            </div>
-            {props.actions}
         </div>
     );
 }
@@ -349,6 +422,13 @@ function AgentEditor(props: {
         <div class="space-y-6">
             <div>
                 <EditorHeader title={props.agent.name} description={props.agent.description} actions={props.actions} />
+                <Show when={agentSourceNote(props.agent)}>
+                    {(note) => (
+                        <div class="-mt-4 mb-4 font-mono text-[length:calc(0.7rem*var(--settings-scale,1))] text-ink-faint">
+                            {note()}
+                        </div>
+                    )}
+                </Show>
                 <Show when={props.agent.problem}>
                     <div
                         role="alert"

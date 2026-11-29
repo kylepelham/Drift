@@ -476,6 +476,37 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Tomme agenter arver prompten fra den valgte modelfamilie.",
     "drift.settings.prompts.saved": "Gemt. Aktive sessioner anvender ændringerne, når de er færdige.",
     "drift.settings.prompts.systemPrompt": "Systemprompt",
+    "drift.settings.agents.new": "Ny agent",
+    "drift.settings.agents.newDescription":
+        "Gemt som en fil i ~/.config/drift/agents for alle arbejdsområder. Angiv dens model, værktøjer og tilladelser, når den findes.",
+    "drift.settings.agents.create": "Opret",
+    "drift.settings.agents.identity": "Agent",
+    "drift.settings.agents.name": "Navn",
+    "drift.settings.agents.nameHint": "Små bogstaver, tal, bindestreger og understregninger.",
+    "drift.settings.agents.nameInvalid":
+        "Et navn består af små bogstaver, tal, bindestreger og understregninger, og skal starte med et bogstav eller tal.",
+    "drift.settings.agents.nameTaken": "Der er allerede en agent med navnet {{name}}.",
+    "drift.settings.agents.description": "Beskrivelse",
+    "drift.settings.agents.descriptionHint":
+        "Hvad den gør. Modeller læser dette for at beslutte, hvornår den skal tildeles en opgave.",
+    "drift.settings.agents.kind": "Kører som",
+    "drift.settings.agents.kindHint": "Valgt i skrivefeltet, tildelt opgaver af andre agenter, eller begge dele.",
+    "drift.settings.agents.kind.all": "Begge",
+    "drift.settings.agents.kind.primary": "Kun samtaler",
+    "drift.settings.agents.kind.subagent": "Kun subagent",
+    "drift.settings.agents.promptPlaceholder": "Hvad denne agent gør, og hvordan den fungerer.",
+    "drift.settings.agents.delete": "Slet agent",
+    "drift.settings.agents.confirmDelete": "Slet?",
+    "drift.settings.agents.disable": "Slå fra",
+    "drift.settings.agents.confirmDisable": "Slå fra?",
+    "drift.settings.agents.enable": "Slå til",
+    "drift.settings.agents.disabledGroup": "Slået fra",
+    "drift.settings.agents.disabledBy.user":
+        "Slået fra af ~/.config/drift/agents/{{name}}.md. Hvis den slås til, slettes den fil.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Slået fra af dette arbejdsområdes .drift/agents/{{name}}.md. Rediger eller slet den fil for at slå den til.",
+    "drift.settings.agents.disabledBy.bundle": "Slået fra af en pakke. Slå pakken fra for at slå den til.",
+    "drift.settings.agents.source.bundle": "Fra en pakke",
     "drift.slash.fork": "Forgren stabil aktiv kontekst",
     "drift.slash.fork.active": "Aktiv kontekst",
     "drift.slash.fork.active.description":

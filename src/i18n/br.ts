@@ -481,6 +481,37 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Agentes vazios herdam o prompt da família de modelos selecionada.",
     "drift.settings.prompts.saved": "Salvo. Sessões ativas aplicam as alterações quando terminam.",
     "drift.settings.prompts.systemPrompt": "Prompt do sistema",
+    "drift.settings.agents.new": "Novo agente",
+    "drift.settings.agents.newDescription":
+        "Salvo como um arquivo em ~/.config/drift/agents para todos os espaços de trabalho. Defina seu modelo, ferramentas e permissões quando ele existir.",
+    "drift.settings.agents.create": "Criar",
+    "drift.settings.agents.identity": "Agente",
+    "drift.settings.agents.name": "Nome",
+    "drift.settings.agents.nameHint": "Letras minúsculas, dígitos, hífens e sublinhados.",
+    "drift.settings.agents.nameInvalid":
+        "O nome deve conter letras minúsculas, dígitos, hífens e sublinhados, começando com uma letra ou dígito.",
+    "drift.settings.agents.nameTaken": "Já existe um agente chamado {{name}}.",
+    "drift.settings.agents.description": "Descrição",
+    "drift.settings.agents.descriptionHint":
+        "O que ele faz. Os modelos leem isso para decidir quando passar uma tarefa para ele.",
+    "drift.settings.agents.kind": "Executado como",
+    "drift.settings.agents.kindHint": "Escolhido no editor, recebendo tarefas de outros agentes ou ambos.",
+    "drift.settings.agents.kind.all": "Ambos",
+    "drift.settings.agents.kind.primary": "Apenas conversas",
+    "drift.settings.agents.kind.subagent": "Apenas subagente",
+    "drift.settings.agents.promptPlaceholder": "O que este agente faz e como funciona.",
+    "drift.settings.agents.delete": "Excluir agente",
+    "drift.settings.agents.confirmDelete": "Excluir?",
+    "drift.settings.agents.disable": "Desativar",
+    "drift.settings.agents.confirmDisable": "Desativar?",
+    "drift.settings.agents.enable": "Ativar",
+    "drift.settings.agents.disabledGroup": "Desativados",
+    "drift.settings.agents.disabledBy.user":
+        "Desativado por ~/.config/drift/agents/{{name}}.md. Ao ativá-lo, esse arquivo será excluído.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Desativado pelo .drift/agents/{{name}}.md deste espaço de trabalho. Edite ou exclua esse arquivo para ativá-lo.",
+    "drift.settings.agents.disabledBy.bundle": "Desativado por um pacote. Desative o pacote para ativá-lo.",
+    "drift.settings.agents.source.bundle": "De um pacote",
     "drift.slash.fork": "Bifurcar o contexto ativo estável",
     "drift.slash.fork.active": "Contexto ativo",
     "drift.slash.fork.active.description":

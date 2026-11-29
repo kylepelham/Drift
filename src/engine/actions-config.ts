@@ -13,6 +13,7 @@ import type {
     BundlePartKind,
     CompactAt,
     InstallBundle,
+    NewAgent,
     PermissionGrant,
     PermissionRule,
     Client,
@@ -148,7 +149,8 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
             description: agent.description,
             mode: agent.kind === "subagent" || agent.kind === "all" ? agent.kind : "primary",
             hidden: agent.kind === "action" || !!agent.hidden,
-            builtIn: agent.builtin,
+            action: agent.kind === "action",
+            source: agent.source ?? "builtin",
             tools: agent.tools ?? [],
             permissions: agent.permissions ?? [],
             ...(agent.variant ? { variant: agent.variant } : {}),
@@ -207,6 +209,7 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
                 duration: 15_000,
             });
         set("agents", agents);
+        set("disabledAgents", config.disabledAgents ?? []);
         set("commands", commands);
     }
 
@@ -333,6 +336,12 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         setAutoAcceptAll,
         refreshEngineSettings,
         refreshAgents,
+        /** Writes `~/.config/drift/agents/<name>.md`; the agent shows up once agents are refreshed. */
+        createAgent: (body: NewAgent) => requireClient().createAgent(body),
+        /** Turns a built-in or bundle agent off for every workspace. */
+        disableAgent: (name: string) => requireClient().disableAgent(name),
+        /** Removes the user's file for an agent: their own agent, or the file turning one off. */
+        deleteAgentFile: (name: string) => requireClient().deleteAgentFile(name),
         basePrompts: () => requireClient().basePrompts(),
         /** Tool names an agent can be limited to: the built-ins and the folder's workspace MCP tools. */
         toolNames: (directory?: string) => requireClient().tools(directory ? workspaces().id(directory) : undefined),

@@ -476,6 +476,38 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Порожні агенти успадковують промпт вибраного сімейства моделей.",
     "drift.settings.prompts.saved": "Збережено. Активні сесії застосують зміни після завершення.",
     "drift.settings.prompts.systemPrompt": "Системний промпт",
+    "drift.settings.agents.new": "Новий агент",
+    "drift.settings.agents.newDescription":
+        "Зберігається як файл у ~/.config/drift/agents для кожної робочої області. Налаштуйте його модель, інструменти та дозволи після створення.",
+    "drift.settings.agents.create": "Створити",
+    "drift.settings.agents.identity": "Агент",
+    "drift.settings.agents.name": "Назва",
+    "drift.settings.agents.nameHint": "Малі літери, цифри, дефіси та підкреслення.",
+    "drift.settings.agents.nameInvalid":
+        "Назва має містити малі літери, цифри, дефіси та підкреслення і починатися з літери або цифри.",
+    "drift.settings.agents.nameTaken": "Агент із назвою {{name}} уже існує.",
+    "drift.settings.agents.description": "Опис",
+    "drift.settings.agents.descriptionHint":
+        "Що він робить. Моделі читають це, щоб вирішити, коли передати йому завдання.",
+    "drift.settings.agents.kind": "Запускається як",
+    "drift.settings.agents.kindHint":
+        "Вибирається в полі введення, отримує завдання від інших агентів або і те, і інше.",
+    "drift.settings.agents.kind.all": "Обидва варіанти",
+    "drift.settings.agents.kind.primary": "Лише розмови",
+    "drift.settings.agents.kind.subagent": "Лише субагент",
+    "drift.settings.agents.promptPlaceholder": "Що цей агент робить і як він працює.",
+    "drift.settings.agents.delete": "Видалити агента",
+    "drift.settings.agents.confirmDelete": "Видалити?",
+    "drift.settings.agents.disable": "Вимкнути",
+    "drift.settings.agents.confirmDisable": "Вимкнути?",
+    "drift.settings.agents.enable": "Увімкнути",
+    "drift.settings.agents.disabledGroup": "Вимкнені",
+    "drift.settings.agents.disabledBy.user":
+        "Вимкнено через ~/.config/drift/agents/{{name}}.md. Увімкнення видалить цей файл.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Вимкнено через .drift/agents/{{name}}.md цієї робочої області. Відредагуйте або видаліть цей файл, щоб увімкнути.",
+    "drift.settings.agents.disabledBy.bundle": "Вимкнено пакетом. Вимкніть пакет, щоб увімкнути агента.",
+    "drift.settings.agents.source.bundle": "З пакета",
     "drift.slash.fork": "Відгалузити стабільний активний контекст",
     "drift.slash.fork.active": "Активний контекст",
     "drift.slash.fork.active.description":

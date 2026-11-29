@@ -9,6 +9,8 @@ export const invariantKeys: ReadonlySet<string> = new Set([
     "drift.settings.section",
     "drift.settings.prompts.family.claude",
     "drift.settings.prompts.family.gemini",
+    "drift.settings.agents.source.user",
+    "drift.settings.agents.source.workspace",
     "drift.code.theme.github",
     "drift.code.theme.vitesse",
     "drift.code.theme.one",

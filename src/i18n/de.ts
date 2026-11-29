@@ -483,6 +483,38 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Leere Agenten übernehmen den Prompt der gewählten Modellfamilie.",
     "drift.settings.prompts.saved": "Gespeichert. Aktive Sitzungen übernehmen Änderungen, sobald sie fertig sind.",
     "drift.settings.prompts.systemPrompt": "System-Prompt",
+    "drift.settings.agents.new": "Neuer Agent",
+    "drift.settings.agents.newDescription":
+        "Wird als Datei in ~/.config/drift/agents für jeden Arbeitsbereich gespeichert. Legen Sie Modell, Werkzeuge und Berechtigungen fest, sobald er existiert.",
+    "drift.settings.agents.create": "Erstellen",
+    "drift.settings.agents.identity": "Agent",
+    "drift.settings.agents.name": "Name",
+    "drift.settings.agents.nameHint": "Kleinbuchstaben, Ziffern, Bindestriche und Unterstriche.",
+    "drift.settings.agents.nameInvalid":
+        "Ein Name besteht aus Kleinbuchstaben, Ziffern, Bindestrichen und Unterstrichen und beginnt mit einem Buchstaben oder einer Ziffer.",
+    "drift.settings.agents.nameTaken": "Es gibt bereits einen Agenten namens {{name}}.",
+    "drift.settings.agents.description": "Beschreibung",
+    "drift.settings.agents.descriptionHint":
+        "Was er tut. Modelle lesen dies, um zu entscheiden, wann sie ihm eine Aufgabe übergeben.",
+    "drift.settings.agents.kind": "Wird ausgeführt als",
+    "drift.settings.agents.kindHint": "Im Eingabefeld ausgewählt, Aufgaben von anderen Agenten übergeben oder beides.",
+    "drift.settings.agents.kind.all": "Beides",
+    "drift.settings.agents.kind.primary": "Nur Unterhaltungen",
+    "drift.settings.agents.kind.subagent": "Nur Subagent",
+    "drift.settings.agents.promptPlaceholder": "Was dieser Agent tut und wie er arbeitet.",
+    "drift.settings.agents.delete": "Agent löschen",
+    "drift.settings.agents.confirmDelete": "Löschen?",
+    "drift.settings.agents.disable": "Ausschalten",
+    "drift.settings.agents.confirmDisable": "Ausschalten?",
+    "drift.settings.agents.enable": "Einschalten",
+    "drift.settings.agents.disabledGroup": "Ausgeschaltet",
+    "drift.settings.agents.disabledBy.user":
+        "Ausgeschaltet durch ~/.config/drift/agents/{{name}}.md. Beim Einschalten wird diese Datei gelöscht.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Ausgeschaltet durch .drift/agents/{{name}}.md dieses Arbeitsbereichs. Bearbeiten oder löschen Sie diese Datei, um ihn einzuschalten.",
+    "drift.settings.agents.disabledBy.bundle":
+        "Durch ein Bundle ausgeschaltet. Schalten Sie das Bundle aus, um ihn einzuschalten.",
+    "drift.settings.agents.source.bundle": "Aus einem Bundle",
     "drift.slash.fork": "Stabilen aktiven Kontext abzweigen",
     "drift.slash.fork.active": "Aktiver Kontext",
     "drift.slash.fork.active.description":

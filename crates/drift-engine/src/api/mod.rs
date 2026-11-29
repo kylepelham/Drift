@@ -1,5 +1,6 @@
 //! HTTP and WebSocket surface. Every route is documented in the OpenAPI the TS client is built from.
 
+mod agents;
 mod auth;
 mod browser;
 mod bundles;
@@ -70,6 +71,9 @@ fn workspace_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(workspaces::config))
         .routes(routes!(workspaces::files))
         .routes(routes!(workspaces::purge))
+        .routes(routes!(agents::create))
+        .routes(routes!(agents::delete))
+        .routes(routes!(agents::disable))
 }
 
 fn session_routes() -> OpenApiRouter<Arc<Engine>> {

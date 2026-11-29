@@ -3,6 +3,23 @@ import { Show } from "solid-js";
 
 import type { JSX } from "solid-js";
 
+/** Shows the selected item's title, description, and its actions. */
+export function EditorHeader(props: { title: string; description?: string; actions: JSX.Element }) {
+    return (
+        <div class="mb-6 flex items-start gap-4">
+            <div class="min-w-0 flex-1">
+                <div class="truncate text-base font-semibold text-ink">{props.title}</div>
+                <Show when={props.description}>
+                    <div class="mt-1 text-[length:calc(0.78rem*var(--settings-scale,1))] leading-relaxed text-ink-faint">
+                        {props.description}
+                    </div>
+                </Show>
+            </div>
+            <div class="flex shrink-0 gap-2">{props.actions}</div>
+        </div>
+    );
+}
+
 /** Separates each prompt group from the preceding group. */
 export function ListGroup(props: { title: string; first?: boolean; children: JSX.Element }) {
     return (

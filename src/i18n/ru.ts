@@ -479,6 +479,37 @@ export const drift = {
     "drift.settings.prompts.inheritsFamily": "Пустые агенты наследуют промпт выбранного семейства моделей.",
     "drift.settings.prompts.saved": "Сохранено. Активные сессии применят изменения после завершения.",
     "drift.settings.prompts.systemPrompt": "Системный промпт",
+    "drift.settings.agents.new": "Новый агент",
+    "drift.settings.agents.newDescription":
+        "Сохраняется как файл в ~/.config/drift/agents для всех рабочих пространств. Настройте его модель, инструменты и разрешения после создания.",
+    "drift.settings.agents.create": "Создать",
+    "drift.settings.agents.identity": "Агент",
+    "drift.settings.agents.name": "Имя",
+    "drift.settings.agents.nameHint": "Строчные буквы, цифры, дефисы и знаки подчеркивания.",
+    "drift.settings.agents.nameInvalid":
+        "Имя состоит из строчных букв, цифр, дефисов и знаков подчеркивания и начинается с буквы или цифры.",
+    "drift.settings.agents.nameTaken": "Агент с именем {{name}} уже существует.",
+    "drift.settings.agents.description": "Описание",
+    "drift.settings.agents.descriptionHint":
+        "Что он делает. Модели читают это, чтобы решить, когда передать ему задачу.",
+    "drift.settings.agents.kind": "Запускается как",
+    "drift.settings.agents.kindHint": "Выбирается в поле ввода, получает задачи от других агентов или и то, и другое.",
+    "drift.settings.agents.kind.all": "И то, и другое",
+    "drift.settings.agents.kind.primary": "Только разговоры",
+    "drift.settings.agents.kind.subagent": "Только субагент",
+    "drift.settings.agents.promptPlaceholder": "Что делает этот агент и как он работает.",
+    "drift.settings.agents.delete": "Удалить агента",
+    "drift.settings.agents.confirmDelete": "Удалить?",
+    "drift.settings.agents.disable": "Выключить",
+    "drift.settings.agents.confirmDisable": "Выключить?",
+    "drift.settings.agents.enable": "Включить",
+    "drift.settings.agents.disabledGroup": "Выключены",
+    "drift.settings.agents.disabledBy.user":
+        "Выключен через ~/.config/drift/agents/{{name}}.md. Включение удалит этот файл.",
+    "drift.settings.agents.disabledBy.workspace":
+        "Выключен через .drift/agents/{{name}}.md этого рабочего пространства. Отредактируйте или удалите этот файл, чтобы включить его.",
+    "drift.settings.agents.disabledBy.bundle": "Выключен пакетом. Отключите пакет, чтобы включить его.",
+    "drift.settings.agents.source.bundle": "Из пакета",
     "drift.slash.fork": "Ответвить стабильный активный контекст",
     "drift.slash.fork.active": "Активный контекст",
     "drift.slash.fork.active.description":

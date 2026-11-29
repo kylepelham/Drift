@@ -29,6 +29,9 @@ export type Connection = "idle" | "connecting" | "online" | "offline";
 
 export type { ModelInfo, ProviderAccount, ProviderFamily, ProviderInfo } from "./catalog";
 export type ModelRef = { providerID: string; modelID: string };
+type AgentSource = components["schemas"]["AgentSource"];
+/** An agent a `disable: true` file turned off; Settings turns it on again only when the file is the user's. */
+export type DisabledAgent = components["schemas"]["DisabledAgent"];
 /** An agent as the engine resolved it for the workspace, Settings overrides applied. */
 export type AgentInfo = {
     name: string;
@@ -36,7 +39,10 @@ export type AgentInfo = {
     mode: "primary" | "subagent" | "all";
     /** Engine actions (titles, compaction) and agents marked `hidden`: never picked in the composer. */
     hidden: boolean;
-    builtIn: boolean;
+    /** Does one of Drift's own jobs (titles, compaction), so it cannot be turned off. */
+    action: boolean;
+    /** Where its definition came from: only `user` agents have a file Settings can delete. */
+    source: AgentSource;
     prompt?: string;
     model?: ModelRef;
     /** Tool names it may use; empty means every tool. */
@@ -176,6 +182,7 @@ export type EngineState = {
     providerAccounts: Record<string, ProviderAccount[]>;
     defaultModels: Record<string, string>;
     agents: AgentInfo[];
+    disabledAgents: DisabledAgent[];
     commands: CommandInfo[];
     errors: Record<string, string>;
     sessionModels: Record<string, ModelRef & { messageId?: string }>;
@@ -266,6 +273,7 @@ export function createEngineState() {
         providerAccounts: {},
         defaultModels: {},
         agents: [],
+        disabledAgents: [],
         commands: [],
         errors: {},
         sessionModels: {},

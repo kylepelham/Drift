@@ -147,7 +147,8 @@ test("agents are listed as picked in the composer, delegated to, then run by Dri
         description: "",
         mode,
         hidden,
-        builtIn: true,
+        action: hidden,
+        source: "builtin" as const,
         tools: [],
     });
     const groups = agentGroups([

@@ -17,7 +17,9 @@ pub struct Agent {
     /// Tool names this agent may use, any case; `!name` takes one away. Empty, or only `!` entries, means every other tool.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
-    pub builtin: bool,
+    /// Where its definition came from, last one read winning.
+    #[serde(default)]
+    pub source: AgentSource,
     #[serde(default)]
     pub kind: AgentKind,
     /// Front matter `background: true|false`: how a `task` for this agent runs when the call does not say.
@@ -64,6 +66,25 @@ impl CacheTtl {
             _ => None,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentSource {
+    #[default]
+    Builtin,
+    Bundle,
+    /// A file in `~/.config/drift/agents`, which Settings can write and remove.
+    User,
+    /// A file in the workspace's `.drift/agents`.
+    Workspace,
+}
+
+/// An agent a file turned off with `disable: true`, and which file did.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct DisabledAgent {
+    pub name: String,
+    pub source: AgentSource,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
