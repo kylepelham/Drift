@@ -208,9 +208,11 @@ pub(crate) fn with_scheme(url: &str) -> String {
     }
 }
 
-/// The first of Chrome and Edge this machine has.
+/// The first supported browser installed on this machine. Firefox is checked
+/// first because it is the non-Chromium default on many systems; users can
+/// still choose any detected engine explicitly in Settings.
 pub fn installed() -> Option<Kind> {
-    [Kind::Chrome, Kind::Edge]
+    [Kind::Firefox, Kind::Chrome, Kind::Edge]
         .into_iter()
         .find(|kind| engines::executable(*kind).is_some())
 }

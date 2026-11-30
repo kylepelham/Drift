@@ -73,6 +73,36 @@ fn reveal_main_window(window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
+/// Gives the borderless Windows window a real native rounded region. CSS and a
+/// transparent WebView cannot hide pixels in the HWND's own bounding rectangle.
+#[cfg(windows)]
+fn apply_native_window_region(window: &tauri::WebviewWindow) {
+    let Ok(size) = window.inner_size() else { return };
+    let width = size.width.min(i32::MAX as u32) as i32;
+    let height = size.height.min(i32::MAX as u32) as i32;
+    if width <= 0 || height <= 0 { return; }
+
+    let Ok(hwnd) = window.hwnd() else { return };
+    let radius = 24_i32;
+    // SAFETY: The HWND belongs to this live Tauri window. SetWindowRgn takes
+    // ownership of the region on success, as required by Win32.
+    unsafe {
+        let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
+            0, 0, width + 1, height + 1, radius * 2, radius * 2,
+        );
+        if !region.is_null() {
+            let _ = windows_sys::Win32::Graphics::Gdi::SetWindowRgn(
+                hwnd.0,
+                region,
+                1,
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_native_window_region(_: &tauri::WebviewWindow) {}
+
 #[tauri::command]
 fn show_main_window(window: tauri::WebviewWindow) {
     reveal_main_window(&window);
@@ -204,6 +234,13 @@ fn reveal_running(app: &tauri::AppHandle) {
 }
 
 fn on_run_event(app: &tauri::AppHandle, event: RunEvent) {
+    if let RunEvent::WindowEvent { label, event, .. } = &event {
+        if label == "main" && matches!(event, tauri::WindowEvent::Resized(_)) {
+            if let Some(window) = app.get_webview_window("main") {
+                apply_native_window_region(&window);
+            }
+        }
+    }
     if let RunEvent::Exit = event {
         app.state::<remote::RemoteAccess>().stop_on_exit();
         native::stop(app);
@@ -215,6 +252,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let launch_window = app
         .get_webview_window("main")
         .ok_or_else(|| std::io::Error::other("main window was not created"))?;
+    apply_native_window_region(&launch_window);
     let data_dir = app.path().app_data_dir().expect("no app data dir");
     let config_dir = app.path().app_config_dir().expect("no app config dir");
     std::fs::create_dir_all(&config_dir).expect("failed to create config dir");

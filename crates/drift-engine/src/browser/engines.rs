@@ -53,7 +53,7 @@ pub struct Download {
 #[derive(Default)]
 pub struct Downloads(Mutex<BTreeMap<Kind, Download>>);
 
-/// The program for a Chromium or Firefox engine where an installer puts it.
+/// The program for a supported browser where an installer puts it.
 pub(crate) fn executable(kind: Kind) -> Option<PathBuf> {
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let (relative, app, names): (&str, &str, &[&str]) = match kind {
