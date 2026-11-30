@@ -43,7 +43,7 @@ const ABANDON_STREAMING: &str = "UPDATE message SET status = 'aborted', finished
 /// Only conversations with a turn or worker under way can hold a running call, which keeps this off the whole table.
 const INTERRUPT_RUNNING_CALLS: &str = "UPDATE part SET json = json_set(json, '$.status', 'error',
         '$.output', 'This call was interrupted when Drift stopped, before it produced a result.', '$.finishedAt', ?1)
-    WHERE session_id IN (SELECT session_id FROM turn_claim UNION SELECT session_id FROM task WHERE state IN ('queued', 'running'))
+    WHERE session_id IN (SELECT session_id FROM turn_claim UNION SELECT session_id FROM task WHERE state IN ('queued', 'running', 'waiting'))
     AND json_extract(json, '$.type') = 'tool_call' AND json_extract(json, '$.status') IN ('pending', 'running')";
 
 impl Store {

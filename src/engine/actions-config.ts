@@ -59,6 +59,12 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         putSession(set, sessionInWorkspace(updated, workspaces()));
     }
 
+    /** How many of its background subagents the chat keeps working; Drift tells it to start more when fewer are. 0 is off. */
+    async function setKeepBusy(id: string, keepBusy: number) {
+        const updated = await requireClient().updateSession(id, { keepBusy });
+        putSession(set, sessionInWorkspace(updated, workspaces()));
+    }
+
     /** Whether agents may run commands in the background and see them with `process`. */
     async function setBackgroundProcesses(backgroundProcesses: boolean) {
         return requireClient().putSettings({ backgroundProcesses });
@@ -293,6 +299,7 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         setDelegationDepth,
         setTaskTagLimits,
         setUltra,
+        setKeepBusy,
         setBackgroundProcesses,
         setShellHandoff,
         setBrowserSettings,

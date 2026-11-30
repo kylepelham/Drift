@@ -3142,6 +3142,11 @@ export interface components {
             archived?: boolean | null;
             /** @description Answer this session's asks, and its subagents', except secrets and anything outside the workspace. */
             autoAccept?: boolean | null;
+            /**
+             * Format: int32
+             * @description How many of its background subagents the conversation keeps working, 0 to 64; 0 turns it off.
+             */
+            keepBusy?: number | null;
             model?: components["schemas"]["ModelRef"] | null;
             title?: string | null;
             /** @description Ultra: on every substantive task the conversation orchestrates subagents, cost no object. */
@@ -3647,6 +3652,11 @@ export interface components {
             /** Format: int64 */
             createdAt: number;
             id: string;
+            /**
+             * Format: int32
+             * @description How many of its background subagents it keeps working: when fewer are, Drift tells it to start more. 0 is off.
+             */
+            keepBusy?: number;
             model?: components["schemas"]["ModelRef"] | null;
             parentId?: string | null;
             revert?: components["schemas"]["Revert"] | null;
@@ -3824,7 +3834,7 @@ export interface components {
             tags?: string[];
         };
         /** @enum {string} */
-        TaskState: "queued" | "running" | "replied" | "failed" | "stopped" | "interrupted";
+        TaskState: "queued" | "running" | "waiting" | "replied" | "failed" | "stopped" | "interrupted";
         Todo: {
             content: string;
             priority?: string;

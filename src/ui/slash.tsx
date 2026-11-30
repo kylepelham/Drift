@@ -33,6 +33,9 @@ export type SlashItem = {
     presets?: SlashPreset[];
 };
 
+/** The engine's `MAX_BACKGROUND_LIMIT`: no chat can keep more subagents working than may run at once. */
+const MAX_KEEP_BUSY = 64;
+
 const builtins: SlashItem[] = [
     { name: "new", description: "command.session.new" },
     {
@@ -69,6 +72,22 @@ const builtins: SlashItem[] = [
         needsLiveConversation: true,
         requiredArgs: true,
         usage: "[seq|async] [model] <prompt>",
+    },
+    {
+        name: "busy",
+        description: "drift.slash.busy",
+        needsSession: true,
+        needsLiveConversation: true,
+        requiredArgs: true,
+        usage: "<count|off>",
+        presets: [
+            {
+                value: "off",
+                label: "drift.slash.busy.off",
+                description: "drift.slash.busy.off.description",
+                execute: true,
+            },
+        ],
     },
     { name: "archive", description: "command.session.archive", needsSession: true },
     { name: "undo", description: "command.session.undo.description", needsSession: true },
@@ -165,6 +184,8 @@ function runSessionSlash(engine: Engine, current: string, name: string, args: st
             return spawnSession(engine, current, args);
         case "subagent":
             return startSubagent(engine, current, args);
+        case "busy":
+            return keepBusy(engine, current, args);
         case "archive":
             return archiveCurrentSession(engine, current);
         case "compact":
@@ -207,6 +228,22 @@ async function startSubagent(engine: Engine, current: string, args: string) {
             resolveModel(engine.state, prefsFor(current, savedChoice(engine.state, current)).model),
         );
     await engine.actions.startSubagent(current, args);
+}
+
+/** `/busy 12` keeps twelve of the chat's background subagents working; `/busy off` stops counting. */
+async function keepBusy(engine: Engine, current: string, args: string) {
+    const word = args.trim().toLowerCase();
+    const count = word === "off" ? 0 : Number(word);
+    if (!Number.isInteger(count) || count < 0 || count > MAX_KEEP_BUSY) {
+        engine.actions.notice({ message: t("drift.slash.busy.invalid", { max: MAX_KEEP_BUSY }), variant: "warning" });
+        return;
+    }
+
+    await engine.actions.setKeepBusy(current, count);
+    engine.actions.notice({
+        message: count ? t("drift.slash.busy.set", { count }) : t("drift.slash.busy.cleared"),
+        variant: "info",
+    });
 }
 
 function archiveCurrentSession(engine: Engine, current: string) {

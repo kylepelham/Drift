@@ -165,6 +165,17 @@ async fn sessions_can_be_renamed_archived_and_paged() {
     )
     .await;
     assert_eq!(renamed["title"], "Renamed");
+    let too_busy = harness
+        .patch(&format!("/sessions/{session_id}"))
+        .json(&json!({ "keepBusy": 65 }));
+    assert_eq!(response_status(too_busy).await, 400);
+    let off = json_response(
+        harness
+            .patch(&format!("/sessions/{session_id}"))
+            .json(&json!({ "keepBusy": 0 })),
+    )
+    .await;
+    assert_eq!(off["keepBusy"], 0);
     let archived = json_response(
         harness
             .patch(&format!("/sessions/{session_id}"))

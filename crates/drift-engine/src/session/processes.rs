@@ -206,7 +206,7 @@ fn log_tail(path: &str, bytes: usize) -> String {
     String::from_utf8_lossy(&tail).into_owned()
 }
 
-fn exit_part(handle: &Handle) -> Part {
+pub(super) fn exit_part(handle: &Handle) -> Part {
     let record = handle.record();
 
     Part::ProcessExit {

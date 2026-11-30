@@ -6,6 +6,11 @@ impl Turns {
         self.ended.lock().unwrap().remove(session_id)
     }
 
+    /// Whether a subagent's last turn ended with a reply, leaving its end to be handed out later.
+    pub fn replied(&self, session_id: &str) -> bool {
+        self.ended.lock().unwrap().get(session_id) == Some(&TurnEnd::Replied)
+    }
+
     /// Marks the session busy under `abort`; `false` if a turn or job already holds it.
     pub(in crate::session) fn claim(&self, session_id: &str, abort: &CancellationToken) -> bool {
         let mut active = self.active.lock().unwrap();

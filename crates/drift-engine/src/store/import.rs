@@ -249,6 +249,7 @@ mod tests {
             account: None,
             workdir: None,
             ultra: false,
+            keep_busy: 0,
             running: false,
         }
     }

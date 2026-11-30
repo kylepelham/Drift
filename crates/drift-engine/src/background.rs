@@ -87,6 +87,8 @@ pub struct Start {
     pub seen: Vec<u8>,
     /// When the shell started, in ms; a command moved here at its limit started before the move.
     pub started_at: i64,
+    /// A subagent asked to wait on it: it outlives the subagent's turn, and its end runs the subagent again.
+    pub wake: bool,
 }
 
 /// How a process ended.
@@ -114,6 +116,8 @@ pub struct Handle {
     pub description: String,
     pub started_at: i64,
     pub generation: i64,
+    /// See [`Start::wake`].
+    pub wake: bool,
     state: Mutex<State>,
     changed: tokio::sync::watch::Sender<()>,
     stdin: tokio::sync::Mutex<Option<tokio::process::ChildStdin>>,
@@ -183,6 +187,7 @@ impl Processes {
             description: start.description,
             started_at: start.started_at,
             generation,
+            wake: start.wake,
             state: Mutex::new(State {
                 buffer,
                 exit: None,

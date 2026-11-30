@@ -151,11 +151,26 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// Moves a running worker to waiting, or a waiting one back to running; `false` if it was elsewhere.
+    pub fn set_task_waiting(&self, task_id: &str, waiting: bool) -> rusqlite::Result<bool> {
+        let (to, from) = if waiting {
+            ("waiting", "running")
+        } else {
+            ("running", "waiting")
+        };
+        let changed = self
+            .lock()
+            .prepare_cached("UPDATE task SET state = ?2 WHERE id = ?1 AND state = ?3")?
+            .execute([task_id, to, from])?;
+
+        Ok(changed == 1)
+    }
+
     /// Records how a worker ended, once: `false` if it had already ended.
     pub fn finish_task(&self, task_id: &str, state: TaskState, result: &str) -> rusqlite::Result<bool> {
         let changed = self
             .lock()
-            .prepare_cached("UPDATE task SET state = ?2, result = ?3, finished_at = ?4 WHERE id = ?1 AND state IN ('queued', 'running')")?
+            .prepare_cached("UPDATE task SET state = ?2, result = ?3, finished_at = ?4 WHERE id = ?1 AND state IN ('queued', 'running', 'waiting')")?
             .execute(params![task_id, state.as_str(), result, id::now_ms()])?;
 
         Ok(changed == 1)
@@ -195,7 +210,7 @@ impl Store {
     pub fn owed_background(&self, parent: Option<&str>) -> rusqlite::Result<Vec<TaskRecord>> {
         self.read()
             .prepare_cached(&format!(
-                "SELECT {COLUMNS} FROM task WHERE (?1 IS NULL OR parent_session_id = ?1) AND mode = 'background' AND delivered = 0 AND held = 0 AND state NOT IN ('queued', 'running') ORDER BY id"
+                "SELECT {COLUMNS} FROM task WHERE (?1 IS NULL OR parent_session_id = ?1) AND mode = 'background' AND delivered = 0 AND held = 0 AND state NOT IN ('queued', 'running', 'waiting') ORDER BY id"
             ))?
             .query_map([parent], row)?
             .collect()
@@ -226,7 +241,7 @@ impl Store {
             let restarted: Vec<String> = if restart {
                 conn.prepare(
                     "UPDATE task SET state = 'queued', restarts = restarts + 1
-                     WHERE mode = 'background' AND state IN ('queued', 'running') AND restarts < ?1 RETURNING id",
+                     WHERE mode = 'background' AND state IN ('queued', 'running', 'waiting') AND restarts < ?1 RETURNING id",
                 )?
                 .query_map([MAX_RESTARTS], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?
@@ -239,7 +254,7 @@ impl Store {
                      THEN 'Drift stopped while the subagent ran. Its conversation is kept: call task with task_id ' || id || ' to continue it where it left off, rather than starting over.'
                      ELSE 'Drift stopped while the subagent ran; it was not restarted.' END,
                  delivered = CASE WHEN mode = 'foreground' THEN 0 ELSE 1 END
-                 WHERE state IN ('queued', 'running') AND id NOT IN (SELECT value FROM json_each(?2))",
+                 WHERE state IN ('queued', 'running', 'waiting') AND id NOT IN (SELECT value FROM json_each(?2))",
                 rusqlite::params![id::now_ms(), serde_json::to_string(&restarted).unwrap_or_default()],
             )?;
             conn.execute(REPAIR_INTERRUPTED_CALLS, [])?;
@@ -250,7 +265,7 @@ impl Store {
     /// Finished workers whose result has not reached the parent and is not held back from waking it.
     pub fn undelivered_tasks(&self) -> rusqlite::Result<Vec<TaskRecord>> {
         self.read()
-            .prepare_cached(&format!("SELECT {COLUMNS} FROM task WHERE delivered = 0 AND held = 0 AND state NOT IN ('queued', 'running') ORDER BY id"))?
+            .prepare_cached(&format!("SELECT {COLUMNS} FROM task WHERE delivered = 0 AND held = 0 AND state NOT IN ('queued', 'running', 'waiting') ORDER BY id"))?
             .query_map([], row)?
             .collect()
     }
@@ -277,7 +292,7 @@ impl Store {
 /// Marks a finished task of `parent` handed over. Called inside the write that saves what carried it.
 pub(super) fn acknowledge(conn: &Connection, task_id: &str, parent: &str) -> rusqlite::Result<bool> {
     let changed = conn
-        .prepare_cached("UPDATE task SET delivered = 1, delivery_error = NULL WHERE id = ?1 AND parent_session_id = ?2 AND delivered = 0 AND state NOT IN ('queued', 'running')")?
+        .prepare_cached("UPDATE task SET delivered = 1, delivery_error = NULL WHERE id = ?1 AND parent_session_id = ?2 AND delivered = 0 AND state NOT IN ('queued', 'running', 'waiting')")?
         .execute([task_id, parent])?;
 
     Ok(changed == 1)

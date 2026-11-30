@@ -1006,6 +1006,24 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   in front, so one sharing a tag its running ancestor holds runs under that slot
   (`tags_to_take`) instead of waiting on it forever. `task`'s description of `tags`
   names the caps set, so the model knows which tags matter.
+- Waiting on a command without a slot: a background worker's `bash` call may set `wake: true`
+  with `background: true` (the field is offered only to background subagents). When its turn
+  replies and such a command still runs, the worker gives back its slot and tag caps (`Hold`
+  drops), stops its other commands and browsers, and is marked `waiting` (migration 58 widens the
+  state check; waiting counts as live everywhere queued and running do). It sleeps until the first
+  such command ends (`session/tasks/waiting.rs`, `wait_on`), takes a slot again, and runs a new
+  turn on a prompt holding the `process_exit` parts, so it reads how the command ended and goes
+  on. Stop reaches it while it waits and ends the command. A waiting task is not a result; a
+  restart queues it again like a running one (its command ended with Drift). The dock lists it with queued work as
+  "waiting on a command". Built for test queues and long jobs: a subagent submits, starts a
+  blocking wait with `wake`, and ends its turn instead of holding a slot while it polls.
+- Keep busy: `session.keep_busy` (migration 59, 0 to 64, 0 off, `keepBusy` on
+  `PATCH /sessions/{id}`, set with `/busy <count|off>`) is how many background workers the
+  conversation wants working. When fewer are running or queued, Drift tells it: a delivered result
+  carries a `nudge` part with the count after its `task_result`, and when a worker starts waiting
+  or the value is set while the conversation is idle, a `nudge` prompt alone starts a turn
+  (`nudge_busy`, steer-free, fenced by the owner's Stop count). The note asks the model to start
+  more from its backlog or say in one line why nothing can start.
 - Handing a result over is claimed and transactional. A claim (`Workers::claim`, in memory: the
   engine, or one call of the parent's) gives one path at a time the right to attach the result.
   `delivered` is set only in the same SQLite write that saves what carries it: the prompt
@@ -1528,7 +1546,7 @@ goal retires them.
     the long ids (116 such calls in 30 days, most of them a `wait` right after the start).
   - A process outlives the turn and Stop. The dock's Stop, archiving or deleting its conversation
     and quitting Drift end it (unix process groups are ended at exit; on Windows the job ends with
-    Drift). A subagent's processes end with its run.
+    Drift). A subagent's processes end with its run, except one it started to wait on (below).
   - When a process exits, its conversation is told as a `process_exit` prompt with the exit code,
     the end of its output and the log path, starting a turn or steering into the running one, as
     background subagent results do. Nothing is said when the model already saw it end in a call (a call reading or waiting on a process holds a watch, and the notice waits until no call holds one, so the two never race),

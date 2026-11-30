@@ -51,6 +51,7 @@ pub(crate) fn session(session: &OcSession, workspace_id: &str) -> Session {
         account: None,
         workdir: None,
         ultra: false,
+        keep_busy: 0,
         running: false,
     }
 }

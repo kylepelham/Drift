@@ -67,6 +67,9 @@ pub struct Session {
     /// Ultra: on every substantive task it orchestrates subagents, cost no object. Its subagents do not inherit it.
     #[serde(default)]
     pub ultra: bool,
+    /// How many of its background subagents it keeps working: when fewer are, Drift tells it to start more. 0 is off.
+    #[serde(default)]
+    pub keep_busy: u8,
     /// Whether a turn is in flight right now; set by the API, never stored.
     #[serde(default)]
     pub running: bool,

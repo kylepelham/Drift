@@ -15,10 +15,10 @@ const BASH_SETTLE: Duration = Duration::from_millis(250);
 const POWERSHELL_SETTLE: Duration = Duration::from_secs(1);
 
 /// Hands the command to the background and reports how its first moments went.
-pub(super) async fn start(context: &Context, shell: &Shell, started: Started, seen: Vec<u8>) -> Output {
+pub(super) async fn start(context: &Context, shell: &Shell, started: Started, wake: bool) -> Output {
     let title = started.title.clone();
     // Watched until the result is written, so an exit while settling is said here and not also later.
-    let handle = hand_over(context, started, seen);
+    let handle = hand_over(context, started, Vec::new(), wake && subagent(context));
     let settle = match shell {
         Shell::Bash(_) => BASH_SETTLE,
         Shell::PowerShell(_) => POWERSHELL_SETTLE,
@@ -57,7 +57,7 @@ pub(super) async fn moved(
         output: without_blank_ends(&spooled.text).to_string(),
         metadata: ToolMetadata::default(),
     };
-    let handle = hand_over(context, started, spooled.text.into_bytes());
+    let handle = hand_over(context, started, spooled.text.into_bytes(), false);
     output.metadata = ToolMetadata {
         shell_timeout_ms: Some(limit.map(|limit| limit.as_millis() as u64)),
         output_bytes: Some(spooled.total),
@@ -80,7 +80,7 @@ pub(super) async fn moved(
     output
 }
 
-fn hand_over(context: &Context, started: Started, seen: Vec<u8>) -> Watching {
+fn hand_over(context: &Context, started: Started, seen: Vec<u8>, wake: bool) -> Watching {
     let Started {
         command,
         title,
@@ -96,6 +96,7 @@ fn hand_over(context: &Context, started: Started, seen: Vec<u8>) -> Watching {
         pipes: running.pipes,
         seen,
         started_at: running.started_at,
+        wake,
     })
 }
 
@@ -118,27 +119,32 @@ fn running_note(context: &Context, handle: &Handle) -> String {
         "It runs in the background as {}.{url} {} Use `process` to read its output, wait for a line, type into it \
          or stop it.",
         handle.id,
-        after_turn(context)
+        after_turn(context, handle)
     )
 }
 
-/// What happens once the call returns: a conversation the user sees is told when the process ends, while a
-/// subagent's processes stop with its run and nothing wakes it.
-fn after_turn(context: &Context) -> &'static str {
-    let subagent = context
+/// What happens once the call returns: a conversation the user sees is told when the process ends, a subagent
+/// waiting on it with `wake` runs again then, and a subagent's other processes stop with its run.
+fn after_turn(context: &Context, handle: &Handle) -> &'static str {
+    if !subagent(context) {
+        "This conversation is told when it ends, so keep working or end your turn rather than waiting."
+    } else if handle.wake {
+        "End your turn now with a line saying what you are waiting for: when it exits you run again with its \
+         output, and your slot goes to other work meanwhile. Your other background commands stop when your turn ends."
+    } else {
+        "You are a subagent: you are not told when it ends, and it is stopped when your run ends, so wait for it \
+         with `process` before you report, or start it with `wake: true` to end your turn and run again when it exits."
+    }
+}
+
+fn subagent(context: &Context) -> bool {
+    context
         .engine
         .store
         .session(&context.session_id)
         .ok()
         .flatten()
-        .is_some_and(|session| session.visibility == Visibility::Hidden);
-
-    if subagent {
-        "You are a subagent: you are not told when it ends, and it is stopped when your run ends, so wait for it \
-         with `process` before you report."
-    } else {
-        "This conversation is told when it ends, so keep working or end your turn rather than waiting."
-    }
+        .is_some_and(|session| session.visibility == Visibility::Hidden)
 }
 
 fn note(output: &mut Output, text: &str) {

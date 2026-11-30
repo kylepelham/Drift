@@ -527,6 +527,13 @@ export const drift = {
     "drift.slash.spawn":
         "Démarrer une discussion séparée qui connaît cette conversation et travaille sur votre instruction",
     "drift.slash.spawn.required": "Indiquez ce que la nouvelle discussion doit faire après /spawn.",
+    "drift.slash.busy": "Garder ce nombre de sous-agents en arrière-plan du chat au travail",
+    "drift.slash.busy.off": "Désactivé",
+    "drift.slash.busy.off.description": "Arrêter de compter ; l'agent décide du nombre de sous-agents à lancer",
+    "drift.slash.busy.invalid": "Utilisez /busy avec un nombre de 1 à {{max}}, ou /busy off.",
+    "drift.slash.busy.set":
+        "{{count}} sous-agents maintenus au travail : quand il y en a moins, l'agent est invité à en lancer d'autres.",
+    "drift.slash.busy.cleared": "Les sous-agents ne sont plus comptés pour ce chat.",
     "drift.slash.subagent": "Lancer votre propre sous-agent sur une tâche pendant que l'agent continue",
     "drift.settings.execution": "Exécution",
     "drift.settings.execution.turns": "Tours",
@@ -1162,6 +1169,7 @@ export const drift = {
     "drift.task.finished": "Tâches terminées",
     "drift.task.state.queued": "en attente d'une place",
     "drift.task.state.running": "en cours",
+    "drift.task.state.waiting": "en attente d'une commande",
     "drift.task.state.replied": "terminée",
     "drift.task.state.failed": "échouée",
     "drift.task.state.stopped": "arrêtée",

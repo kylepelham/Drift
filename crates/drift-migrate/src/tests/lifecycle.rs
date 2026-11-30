@@ -123,6 +123,7 @@ fn a_conversation_a_stopped_run_left_half_written_is_finished_by_the_next_and_pr
         account: None,
         workdir: None,
         ultra: false,
+        keep_busy: 0,
         running: false,
     };
     assert!(

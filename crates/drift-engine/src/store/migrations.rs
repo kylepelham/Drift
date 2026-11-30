@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Each entry runs once, in order, inside a transaction; `user_version` records how far we got.
-pub(super) const MIGRATIONS: [&str; 57] = [
+pub(super) const MIGRATIONS: [&str; 59] = [
     "CREATE TABLE IF NOT EXISTS workspace(
         id TEXT PRIMARY KEY,
         path TEXT NOT NULL UNIQUE,
@@ -257,6 +257,16 @@ pub(super) const MIGRATIONS: [&str; 57] = [
     // Ultra: the conversation orchestrates subagents on every substantive task.
     "ALTER TABLE session ADD COLUMN ultra INTEGER NOT NULL DEFAULT 0 CHECK(ultra IN (0, 1));",
     "ALTER TABLE task ADD COLUMN tags TEXT;",
+    // A subagent waiting on a command it started gives its slot back until the command ends.
+    "DROP INDEX idx_task_pending;
+     ALTER TABLE task ADD COLUMN status TEXT NOT NULL DEFAULT 'failed'
+         CHECK(status IN ('queued', 'running', 'waiting', 'replied', 'failed', 'stopped', 'interrupted'));
+     UPDATE task SET status = state;
+     ALTER TABLE task DROP COLUMN state;
+     ALTER TABLE task RENAME COLUMN status TO state;
+     CREATE INDEX idx_task_pending ON task(state, delivered);",
+    // How many of its subagents a conversation keeps working; 0 leaves it to the model.
+    "ALTER TABLE session ADD COLUMN keep_busy INTEGER NOT NULL DEFAULT 0 CHECK(keep_busy BETWEEN 0 AND 64);",
 ];
 
 #[cfg(test)]

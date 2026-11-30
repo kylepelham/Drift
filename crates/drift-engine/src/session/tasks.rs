@@ -58,6 +58,8 @@ pub enum TaskState {
     /// Launched in the background and waiting for a free slot.
     Queued,
     Running,
+    /// Waiting on a command it started with `wake`; it holds no slot until the command ends and it runs again.
+    Waiting,
     Replied,
     Failed,
     Stopped,
@@ -70,6 +72,7 @@ impl TaskState {
         match self {
             Self::Queued => "queued",
             Self::Running => "running",
+            Self::Waiting => "waiting",
             Self::Replied => "replied",
             Self::Failed => "failed",
             Self::Stopped => "stopped",
@@ -81,6 +84,7 @@ impl TaskState {
         match text {
             "queued" => Self::Queued,
             "running" => Self::Running,
+            "waiting" => Self::Waiting,
             "replied" => Self::Replied,
             "stopped" => Self::Stopped,
             "interrupted" => Self::Interrupted,
@@ -89,7 +93,7 @@ impl TaskState {
     }
 
     pub fn is_terminal(self) -> bool {
-        !matches!(self, Self::Queued | Self::Running)
+        !matches!(self, Self::Queued | Self::Running | Self::Waiting)
     }
 }
 
@@ -197,6 +201,22 @@ impl Drop for TagSlots<'_> {
         }
         drop(tagged);
         self.workers.tag_freed.notify_waiters();
+    }
+}
+
+/// What a running worker holds: its tags' slots, and a shared slot when it runs in the background.
+/// A worker waiting on a command gives it all back.
+pub(crate) struct Hold<'a> {
+    workers: &'a Workers,
+    permit: Option<tokio::sync::SemaphorePermit<'a>>,
+    _tags: TagSlots<'a>,
+}
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        if let Some(permit) = self.permit.take() {
+            self.workers.release(permit);
+        }
     }
 }
 
@@ -566,19 +586,7 @@ impl Engine {
         };
 
         if task.mode == Mode::Foreground {
-            let Some(_tags) = self
-                .workers
-                .take_tags(&self.tags_to_take(task), || self.task_tag_limits(), &token)
-                .await
-            else {
-                self.end_task(&task.id, TaskState::Stopped, STOPPED);
-                self.workers.forget(&task.id);
-                return Ok(Some("stopped"));
-            };
-            if self.store.start_task(&task.id).unwrap_or(false) {
-                self.publish_task(&task.id);
-            }
-            return Ok(Some(self.run_worker(task, prompt, plan, &token).await));
+            return Ok(Some(self.drive(task, prompt, plan, &token).await));
         }
 
         let (engine, task) = (self.clone(), task.clone());
@@ -604,8 +612,7 @@ impl Engine {
         task.tags.iter().filter(|tag| !held.contains(tag)).cloned().collect()
     }
 
-    /// A queued worker: waits for its tags' slots and then a shared one, then runs unless it was stopped meanwhile,
-    /// however the wait ended.
+    /// A queued worker: runs once it has its slots, then hands its result to its parent.
     async fn work(
         self: Arc<Self>,
         task: TaskRecord,
@@ -613,53 +620,81 @@ impl Engine {
         plan: super::turn::Plan,
         token: CancellationToken,
     ) {
-        // Tags first, so a worker waiting on its tag never sits on a shared slot another could use.
-        let tags = self
-            .workers
-            .take_tags(&self.tags_to_take(&task), || self.task_tag_limits(), &token)
-            .await;
-        let permit = match tags {
-            Some(_) => tokio::select! {
-                permit = self.workers.slots.acquire() => permit.ok(),
-                () = token.cancelled() => None,
-            },
-            None => None,
-        };
-        let dispatch = permit.is_some() && !token.is_cancelled() && self.store.start_task(&task.id).unwrap_or(false);
-        if dispatch {
-            self.publish_task(&task.id);
-            self.run_worker(&task, prompt, plan, &token).await;
-        } else {
-            self.end_task(&task.id, TaskState::Stopped, STOPPED);
-            self.workers.forget(&task.id);
-        }
-
-        if let Some(permit) = permit {
-            self.workers.release(permit);
-        }
-        drop(tags);
+        self.drive(&task, prompt, plan, &token).await;
         self.deliver(&task.id).await;
     }
 
-    /// Runs an admitted worker's turn to its end under its token, records how it ended, and returns the outcome.
-    async fn run_worker(
+    /// Waits for the worker's slots, then runs it unless it was stopped meanwhile, however the wait ended.
+    async fn drive(
         self: &Arc<Self>,
         task: &TaskRecord,
         prompt: Prompt,
         plan: super::turn::Plan,
         token: &CancellationToken,
     ) -> &'static str {
-        let (state, text, outcome) = match self.submit_planned(&task.session_id, prompt, plan, token).await {
-            Ok(_) => {
-                self.turns.wait_idle(&task.session_id, &CancellationToken::new()).await;
-                self.worker_result(&task.session_id)
+        let hold = self.take_hold(task, token).await.filter(|_| !token.is_cancelled());
+        // A foreground worker without tags is recorded running from its launch; any other starts here.
+        let started = hold.is_some() && self.store.start_task(&task.id).unwrap_or(false);
+        if started {
+            self.publish_task(&task.id);
+        }
+        match hold {
+            Some(hold) if started || task.mode == Mode::Foreground => {
+                self.run_worker(task, (prompt, plan, hold), token).await
             }
-            Err(TurnError::Stopped) => (TaskState::Stopped, STOPPED.to_string(), "stopped"),
-            Err(error) => (
-                TaskState::Failed,
-                format!("The subagent could not start: {error}"),
-                "failed",
-            ),
+            _ => {
+                self.end_task(&task.id, TaskState::Stopped, STOPPED);
+                self.workers.forget(&task.id);
+                "stopped"
+            }
+        }
+    }
+
+    /// Waits for the worker's tags and, in the background, a shared slot; `None` if it is stopped first.
+    async fn take_hold(&self, task: &TaskRecord, token: &CancellationToken) -> Option<Hold<'_>> {
+        // Tags first, so a worker waiting on its tag never sits on a shared slot another could use.
+        let tags = self
+            .workers
+            .take_tags(&self.tags_to_take(task), || self.task_tag_limits(), token)
+            .await?;
+        let permit = match task.mode {
+            Mode::Foreground => None,
+            Mode::Background => tokio::select! {
+                permit = self.workers.slots.acquire() => Some(permit.ok()?),
+                () = token.cancelled() => return None,
+            },
+        };
+
+        Some(Hold {
+            workers: &self.workers,
+            permit,
+            _tags: tags,
+        })
+    }
+
+    /// Runs an admitted worker's turns to the end under its token, records how it ended, and returns the outcome.
+    /// Between turns it may wait on commands it started with `wake`, holding no slot until one ends.
+    async fn run_worker(
+        self: &Arc<Self>,
+        task: &TaskRecord,
+        next: (Prompt, super::turn::Plan, Hold<'_>),
+        token: &CancellationToken,
+    ) -> &'static str {
+        let (mut prompt, mut plan, mut hold) = next;
+        let (state, text, outcome) = loop {
+            if let Err(error) = self.submit_planned(&task.session_id, prompt, plan, token).await {
+                break unstarted(error);
+            }
+            self.turns.wait_idle(&task.session_id, &CancellationToken::new()).await;
+            let waits_on = self.waits_on(&task.session_id);
+            if waits_on.is_empty() || token.is_cancelled() || !self.turns.replied(&task.session_id) {
+                break self.worker_result(&task.session_id);
+            }
+            drop(hold);
+            match self.wait_on(task, &waits_on, token).await {
+                Ok(next) => (prompt, plan, hold) = next,
+                Err(end) => break end,
+            }
         };
         // A subagent's background processes are its own tools; they end with its run.
         self.processes.stop_session(&task.session_id);
@@ -777,15 +812,19 @@ impl Engine {
             return self.hold(&task.id);
         };
 
+        let wakes = matches!(task.state, TaskState::Replied | TaskState::Failed);
+        let mut parts = vec![result_part(task)];
+        if wakes && let Some(text) = self.busy_note(owner) {
+            parts.push(Part::Nudge { text });
+        }
         let prompt = Prompt {
-            parts: vec![result_part(task)],
+            parts,
             model: None,
             variant: None,
             agent: None,
             submission_id: Some(format!("task:{}", task.id)),
             worktree: false,
         };
-        let wakes = matches!(task.state, TaskState::Replied | TaskState::Failed);
         let how = super::turn::Admission {
             parent: Some(&scope),
             delivery: Some(&task.id),
@@ -932,6 +971,18 @@ impl Engine {
 }
 
 const STOPPED: &str = "The subagent was stopped before it finished.";
+
+/// How a worker ends when one of its turns could not start.
+fn unstarted(error: TurnError) -> (TaskState, String, &'static str) {
+    match error {
+        TurnError::Stopped => (TaskState::Stopped, STOPPED.to_string(), "stopped"),
+        error => (
+            TaskState::Failed,
+            format!("The subagent could not start: {error}"),
+            "failed",
+        ),
+    }
+}
 /// Says nothing of a safety filter, so the parent's own reply is not refused in turn.
 const STOPPED_EARLY: &str = "The subagent stopped early without finishing. Rephrase the request and try again.";
 
@@ -1008,6 +1059,7 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
 }
 
 mod edits;
+mod waiting;
 pub use edits::WorkerEdit;
 
 #[cfg(test)]

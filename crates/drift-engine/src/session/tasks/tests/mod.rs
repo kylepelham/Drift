@@ -15,6 +15,7 @@ mod launch;
 mod recovery;
 mod restarts;
 mod scheduling;
+mod waiting;
 
 fn background(description: &str, child_prompt: &str) -> serde_json::Value {
     json!({ "description": description, "prompt": child_prompt, "run_in_background": true })

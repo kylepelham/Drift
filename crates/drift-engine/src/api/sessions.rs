@@ -71,6 +71,9 @@ pub(super) struct PatchSession {
     /// Ultra: on every substantive task the conversation orchestrates subagents, cost no object.
     #[serde(default)]
     pub ultra: Option<bool>,
+    /// How many of its background subagents the conversation keeps working, 0 to 64; 0 turns it off.
+    #[serde(default)]
+    pub keep_busy: Option<u8>,
     /// The provider account this chat uses while it has usage left, by account id; null leaves it to the account
     /// order. Left out, it stays as it is.
     #[serde(default, deserialize_with = "crate::session::turn::present")]
@@ -167,6 +170,16 @@ pub(super) async fn update(
     {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "invalid", "no such account"));
     }
+    if body
+        .keep_busy
+        .is_some_and(|count| usize::from(count) > crate::session::tasks::MAX_BACKGROUND_LIMIT)
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            format!("keepBusy is 0 to {}", crate::session::tasks::MAX_BACKGROUND_LIMIT),
+        ));
+    }
     let mut session = engine
         .store
         .update_session(&id, body.title.as_deref(), body.model.as_ref(), body.agent.as_deref())?
@@ -194,6 +207,11 @@ pub(super) async fn update(
         session = engine
             .store
             .set_session_ultra(&id, on)?
+            .ok_or_else(|| ApiError::not_found("session"))?;
+    }
+    if let Some(count) = body.keep_busy {
+        session = engine
+            .set_keep_busy(&id, count)?
             .ok_or_else(|| ApiError::not_found("session"))?;
     }
     if let Some(account) = &body.account {

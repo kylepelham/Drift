@@ -503,6 +503,8 @@ From the Ona project's wishlist (#22): its GPU job limit and merge and bench loc
 - [x] Plugins add tools: the `tooling` world's `tools()` and `call-tool`, offered after the built-ins; a `wait` answer is asked again without spending a turn, up to ten minutes (an hour in a subagent)
 - [x] `plugins/locks`: a `lock` tool to acquire, release and list named locks; acquiring waits for the holder, and a lock frees at its ttl, when its holder is deleted, or when a subagent holding it finishes
 - [x] Subagents per tag: `task` takes `tags` and Settings > Execution caps each tag (`taskTagLimits`, such as gpu 3); past the cap a worker waits queued, in the background or in front, and starts when one with the tag ends or the cap rises
+- [x] Waiting without a slot: a background subagent's `bash` with `wake: true` lets it end its turn and give its slot back while the command runs (task state `waiting`); the command's end runs it again
+- [x] Keep busy: `/busy <count|off>` sets how many background subagents a chat keeps working; with fewer running or queued, a result or a worker starting to wait tells it to start more
 - [x] Settings > Language servers: every built-in, plugin and drift.json server with whether it is installed, running or answers a Check; Install for a missing one whose package manager is here, its guide otherwise, a hover saying what it gives Drift, and a switch
 - [x] Slang is part of Drift: `slangd` is a built-in server and its grammar ships with the engine; the Slang plugin is gone from the registry
 - [x] A plugin's language server is used as shipped and must say how to get it (install commands, a guide, or why neither); Install runs a plugin's own commands too

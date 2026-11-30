@@ -25,7 +25,7 @@ use shell::{chain_note, detect_shell, shell_note};
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a model may ask for, the same ceiling as the Settings choice (1,440 minutes).
 const MAX_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
-/// What a subagent may ask for past the user's limit: its background commands end with its run, and no exit wakes it.
+/// What a subagent may ask for past the user's limit: its background commands end with its run unless it waits on them with `wake`.
 const WORKER_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone)]
@@ -126,7 +126,8 @@ impl Tool for Bash {
             };
 
             if background {
-                return Ok(background::start(context, &self.shell, started, Vec::new()).await);
+                let wake = input["wake"].as_bool() == Some(true);
+                return Ok(background::start(context, &self.shell, started, wake).await);
             }
 
             Ok(self.foreground(context, &input, started, &directory).await)
@@ -172,6 +173,7 @@ impl Bash {
         properties["detach"] = json!({ "type": "boolean", "description": "Start something meant to keep running on its own after this call, Stop and Drift closing: a desktop app (Docker Desktop, an editor), a browser or page the user asked to see, or a service they asked you to start and leave up. The call returns after a few seconds with what the launch printed; Drift does not watch, collect output from or stop it. Never for work whose output you need. Default false." });
         if limits.background {
             properties["background"] = json!({ "type": "boolean", "description": "Start it in the background and return its process id at once. Only for servers, watchers, or work you will do something else during; never for a command you would only wait for. Default false." });
+            properties["wake"] = json!({ "type": "boolean", "description": "Subagents only, with `background: true`: wait on this command without holding your run. End your turn after the call; when the command exits you run again with its output, and your slot goes to other work meanwhile. For something slow outside Drift (a test queue, a long job): run a command that blocks until it is done. Default false." });
         }
 
         ToolSpec {
@@ -283,7 +285,7 @@ fn limits_note(limits: Limits) -> &'static str {
             "- Run commands in the foreground, even long builds and tests: one still running after the user's time ",
             "limit, or after a shorter `timeout` in milliseconds when you pass one, moves to the background by itself and the ",
             "result says its process id. A subagent's background commands stop when it finishes, so in one, pass a ",
-            "`timeout` that covers the whole build, up to an hour. Use `background: true` for servers, watchers, ",
+            "`timeout` that covers the whole build, up to an hour, or wait on something slower with `wake`. Use `background: true` for servers, watchers, ",
             "several commands at once, or a long build/test when you also launch subagents or have other work to do ",
             "while it runs; a command you would only wait for costs an extra call in the background. Use `process` to ",
             "wait for a background command, read its output or stop it."

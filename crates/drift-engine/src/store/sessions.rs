@@ -10,7 +10,7 @@ pub(super) use super::parts::save_part_in;
 #[path = "tests/sessions.rs"]
 mod tests;
 
-pub(super) const SESSION_COLUMNS: &str = "id, workspace_id, parent_id, visibility, title, agent, model_provider, model_id, created_at, updated_at, archived_at, branch_cutoff, revert_json, variant, auto_accept, worktree, account, workdir, ultra";
+pub(super) const SESSION_COLUMNS: &str = "id, workspace_id, parent_id, visibility, title, agent, model_provider, model_id, created_at, updated_at, archived_at, branch_cutoff, revert_json, variant, auto_accept, worktree, account, workdir, ultra, keep_busy";
 
 pub struct NewSession<'a> {
     pub workspace_id: &'a str,
@@ -67,7 +67,7 @@ impl Store {
                AND (archived_at IS NOT NULL) = ?2
                AND (?3 IS NULL OR (updated_at, id) < (SELECT updated_at, id FROM session WHERE id = ?3))
                AND (?5 IS NULL OR parent_id = ?5)
-               AND (NOT ?6 OR visibility != 'hidden' OR id IN (SELECT session_id FROM task WHERE state IN ('queued', 'running')))
+               AND (NOT ?6 OR visibility != 'hidden' OR id IN (SELECT session_id FROM task WHERE state IN ('queued', 'running', 'waiting')))
              ORDER BY updated_at DESC, id DESC LIMIT ?4"
         ))?;
         let rows = statement.query_map(
@@ -157,6 +157,15 @@ impl Store {
         connection
             .prepare_cached("UPDATE session SET ultra = ?2 WHERE id = ?1")?
             .execute(params![id, on])?;
+
+        session_in(&connection, id)
+    }
+
+    pub fn set_session_keep_busy(&self, id: &str, count: u8) -> rusqlite::Result<Option<Session>> {
+        let connection = self.lock();
+        connection
+            .prepare_cached("UPDATE session SET keep_busy = ?2 WHERE id = ?1")?
+            .execute(params![id, count])?;
 
         session_in(&connection, id)
     }
@@ -284,6 +293,7 @@ pub(super) fn map_session(row: &Row) -> rusqlite::Result<Session> {
         account: row.get(16)?,
         workdir: row.get(17)?,
         ultra: row.get(18)?,
+        keep_busy: row.get(19)?,
         running: false,
     })
 }
@@ -317,6 +327,7 @@ pub(super) fn session_from(new: NewSession, cutoff: Option<&str>) -> Session {
         account: None,
         workdir: None,
         ultra: false,
+        keep_busy: 0,
         running: false,
     }
 }

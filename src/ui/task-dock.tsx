@@ -22,10 +22,10 @@ export function dockTasks(tasks: readonly TaskRecord[] | undefined) {
 /** Delivered results, the rank the dock folds away as history. */
 const HISTORY = 3;
 
-/** Running work first, then work waiting for a slot, then results still owed, then history. */
+/** Running work first, then work waiting on a command or for a slot, then results still owed, then history. */
 function taskRank(task: TaskRecord) {
     if (task.state === "running") return 0;
-    if (task.state === "queued") return 1;
+    if (task.state === "queued" || task.state === "waiting") return 1;
 
     return task.delivered ? HISTORY : 2;
 }
@@ -42,6 +42,7 @@ function byDockOrder(a: TaskRecord, b: TaskRecord) {
 const stateTone: Record<TaskRecord["state"], string> = {
     queued: "border border-edge-strong",
     running: "bg-accent animate-pulse",
+    waiting: "border border-accent",
     replied: "bg-ok",
     failed: "bg-danger",
     stopped: "bg-ink-faint",
