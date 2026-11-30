@@ -350,11 +350,12 @@
 }
 
 .settings-modal-layer {
-    inset: 0.5rem;
+    inset: 0;
     padding: 1.5rem;
     overflow: auto;
     border-radius: var(--studio-radius-xl, 24px);
     clip-path: inset(0 round var(--studio-radius-xl, 24px));
+    background: transparent;
 }
 
 .settings-dialog .settings-nav-panel {

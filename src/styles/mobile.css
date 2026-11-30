@@ -468,6 +468,8 @@
 
     .settings-modal-layer {
         padding: 0.5rem;
+        border-radius: 20px;
+        clip-path: inset(0 round 20px);
     }
 
     .settings-modal-layer > .settings-dialog {

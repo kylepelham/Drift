@@ -654,12 +654,31 @@ textarea {
 }
 
 .settings-modal-layer {
-    inset: 0.5rem;
+    inset: 0;
     padding: 1.5rem;
     overflow: auto;
     overscroll-behavior: contain;
-    border-radius: var(--studio-radius-xl, 24px);
-    clip-path: inset(0 round var(--studio-radius-xl, 24px));
+    border-radius: 20px;
+    clip-path: inset(0 round 20px);
+    background: transparent;
+    isolation: isolate;
+}
+
+/* Settings is portalled to body, outside .native-app-shell. Keep its backdrop
+   inside the same rounded native window silhouette. */
+.settings-modal-layer::before {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    content: "";
+    border-radius: inherit;
+    background: rgb(0 0 0 / 50%);
+    pointer-events: none;
+}
+
+.settings-modal-layer > .settings-dialog {
+    position: relative;
+    z-index: 1;
 }
 
 .settings-modal-layer > .settings-dialog {

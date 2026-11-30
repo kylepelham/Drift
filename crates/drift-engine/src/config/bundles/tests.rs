@@ -253,7 +253,13 @@ fn a_workspace_gets_a_bundles_parts_that_are_on_beneath_its_own_and_the_users() 
     );
 
     let bundle = active(&root, &["agent:mod-orchestrator", "skill:deep"]);
-    let config = super::super::Config::load_from(&workspace, Some(&home), &[], std::slice::from_ref(&bundle));
+    let config = super::super::Config::load_from(
+        &workspace,
+        Some(&home),
+        &[],
+        std::slice::from_ref(&bundle),
+        &[],
+    );
     assert!(config.agent("mod-orchestrator").is_none(), "an agent switched off");
     assert_eq!(
         config.agent("worker").unwrap().prompt,
@@ -272,7 +278,13 @@ fn a_workspace_gets_a_bundles_parts_that_are_on_beneath_its_own_and_the_users() 
     assert_eq!(config.programs, [root.join("bin")]);
 
     let quiet = active(&root, &["programs"]);
-    let config = super::super::Config::load_from(&workspace, Some(&home), &[], std::slice::from_ref(&quiet));
+    let config = super::super::Config::load_from(
+        &workspace,
+        Some(&home),
+        &[],
+        std::slice::from_ref(&quiet),
+        &[],
+    );
     assert!(config.programs.is_empty(), "programs switched off stay off the PATH");
 
     for dir in [root, home, workspace] {

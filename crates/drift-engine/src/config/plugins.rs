@@ -18,6 +18,8 @@ pub enum PluginError {
     InvalidId,
     #[error("a plugin is fetched over https only")]
     RequiresHttps,
+    #[error("the plugin registry source is no longer configured")]
+    MissingRegistry,
     #[error("the download does not match the registry's hash; nothing was installed")]
     HashMismatch,
     #[error(transparent)]
@@ -102,6 +104,7 @@ pub async fn fetch_component(
                 )
                 .await?
         }
+        None if install.registry.is_some() => return Err(PluginError::MissingRegistry),
         None => {
             if !install.url.starts_with("https://") {
                 return Err(PluginError::RequiresHttps);

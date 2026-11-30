@@ -115,7 +115,7 @@ function SettingsModal(props: { onClose: () => void }) {
     return (
         <div
             data-modal-layer
-            class="settings-modal-layer fixed inset-0 z-30 flex items-center justify-center bg-black/50"
+            class="settings-modal-layer fixed inset-0 z-30 flex items-center justify-center"
             onPointerDown={(event) => closeOnBackdropPointerDown(event, props.onClose, dialog)}
         >
             <div
