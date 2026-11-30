@@ -4,6 +4,10 @@ version.workspace = true
 license.workspace = true
 edition = "2024"
 
+[features]
+# Explicit production mode for standalone Cargo builds; Tauri CLI builds already enable it.
+custom-protocol = ["tauri/custom-protocol"]
+
 [lints]
 workspace = true
 

@@ -477,6 +477,7 @@ export const drift = {
     "drift.message.forkHere": "Fork from here",
     "drift.settings.prompts.behaviorRefused":
         'The engine does not apply "{{field}}" as written. Use model, positive steps, tool names, permission rules or a text variant. Sampling and provider-specific options are unsupported.',
+    "drift.settings.agents": "Agents",
     "drift.settings.agents.automaticSmallModel": "Automatic small model",
     "drift.settings.agents.currentModel": "Current model",
     "drift.settings.agents.currentSessionModel": "Current session model",
@@ -1172,7 +1173,7 @@ export const drift = {
         "Agents can open a browser of their own to test web apps, shown in a pane beside the chat.",
     "drift.settings.browser.engine.title": "Default browser",
     "drift.settings.browser.engine.description":
-        "The browser agents open unless a project's drift.json or the agent picks another. Chrome and Edge stand in for each other when one is missing.",
+        "The browser agents open unless a project or agent picks another. Automatic selection prefers Chrome, then Edge, then Firefox when installed.",
     "drift.settings.browser.storage.title": "Profile",
     "drift.settings.browser.storage.description":
         "Separate starts every conversation signed out and deletes its data afterwards. Shared keeps sign-ins for each workspace.",

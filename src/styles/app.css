@@ -649,8 +649,12 @@ textarea {
 }
 
 .settings-dialog {
-    clip-path: inset(0 round var(--studio-radius-xl, 24px));
     box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
+}
+
+.drift-confirm-dialog {
+    border-radius: 18px;
+    animation: studio-dialog-enter 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
 .settings-modal-layer {
@@ -658,27 +662,7 @@ textarea {
     padding: 1.5rem;
     overflow: auto;
     overscroll-behavior: contain;
-    border-radius: 20px;
-    clip-path: inset(0 round 20px);
-    background: transparent;
-    isolation: isolate;
-}
-
-/* Settings is portalled to body, outside .native-app-shell. Keep its backdrop
-   inside the same rounded native window silhouette. */
-.settings-modal-layer::before {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    content: "";
-    border-radius: inherit;
     background: rgb(0 0 0 / 50%);
-    pointer-events: none;
-}
-
-.settings-modal-layer > .settings-dialog {
-    position: relative;
-    z-index: 1;
 }
 
 .settings-modal-layer > .settings-dialog {
@@ -1319,21 +1303,23 @@ textarea {
     --thinking-color: var(--accent);
 }
 
-/* Final Studio cascade: this stays after the legacy surface rules so the native redesign wins consistently. */
+/* Native window and its inset panels share one concentric radius system. */
 html[data-runtime="desktop"],
 html[data-runtime="desktop"] body,
 html[data-runtime="desktop"] #root {
-    background: transparent;
+    background: var(--bg);
     overflow: hidden;
 }
 
-.native-app-shell {
+:root[data-runtime="desktop"] .app-shell {
+    --native-shell-radius: 24px;
+    --native-shell-inset: 8px;
+    --native-panel-radius: 15px;
     box-sizing: border-box;
-    gap: 8px;
-    padding: 8px;
+    gap: var(--native-shell-inset);
+    padding: var(--native-shell-inset);
     border: 1px solid color-mix(in srgb, var(--edge) 82%, transparent);
-    border-radius: 20px;
-    clip-path: inset(0 round 20px);
+    border-radius: var(--native-shell-radius);
     background: var(--bg);
     box-shadow: 0 10px 36px rgb(0 0 0 / 22%);
     transition:
@@ -1341,23 +1327,23 @@ html[data-runtime="desktop"] #root {
         border-color 160ms ease;
 }
 
-.native-app-shell .workspace-layout {
+:root[data-runtime="desktop"] .app-shell .workspace-layout {
     gap: 10px;
     padding: 0;
 }
 
-.native-app-shell .workspace-main {
+:root[data-runtime="desktop"] .app-shell .workspace-main {
     min-width: 0;
-    border-radius: 18px;
+    border-radius: var(--native-panel-radius);
 }
 
-.native-app-shell .app-sidebar {
+:root[data-runtime="desktop"] .app-shell .app-sidebar {
     overflow: hidden;
     flex: 0 0 var(--sidebar-expanded-width, 16rem);
     width: var(--sidebar-expanded-width, 16rem);
     min-width: 0;
     border: 1px solid var(--edge);
-    border-radius: 18px;
+    border-radius: var(--native-panel-radius);
     transition:
         flex-basis 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
         width 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
@@ -1365,7 +1351,7 @@ html[data-runtime="desktop"] #root {
         border-color 160ms ease;
 }
 
-.native-app-shell .app-sidebar.sidebar-collapsed {
+:root[data-runtime="desktop"] .app-shell .app-sidebar.sidebar-collapsed {
     flex-basis: 0 !important;
     width: 0 !important;
     min-width: 0;
@@ -1375,7 +1361,7 @@ html[data-runtime="desktop"] #root {
     pointer-events: none;
 }
 
-.native-app-shell .app-sidebar:not(.sidebar-collapsed) {
+:root[data-runtime="desktop"] .app-shell .app-sidebar:not(.sidebar-collapsed) {
     flex-basis: var(--sidebar-expanded-width, 16rem);
     width: var(--sidebar-expanded-width, 16rem);
 }
@@ -1396,7 +1382,7 @@ html[data-runtime="desktop"] #root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .native-app-shell .app-sidebar {
+    :root[data-runtime="desktop"] .app-shell .app-sidebar {
         transition-duration: 1ms;
     }
 
@@ -1409,25 +1395,28 @@ html[data-runtime="desktop"] #root {
     display: inline-flex;
 }
 
-:root[data-runtime="desktop"]:has(.native-app-shell) .chat-header .window-controls {
+:root[data-runtime="desktop"] .chat-header .window-controls {
     margin-inline-end: 2px;
 }
 
 @media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
-    .native-app-shell {
+    :root[data-runtime="desktop"] .app-shell {
+        --native-shell-radius: 20px;
+        --native-shell-inset: 6px;
+        --native-panel-radius: 13px;
         gap: 0.5rem;
         padding: 0.5rem;
         border: 1px solid var(--edge);
-        border-radius: var(--studio-radius-xl, 24px);
+        border-radius: var(--native-shell-radius);
         box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
     }
 
-    .native-app-shell .app-sidebar {
-        border-radius: 0 18px 18px 0;
+    :root[data-runtime="desktop"] .app-shell .app-sidebar {
+        border-radius: 0 var(--native-panel-radius) var(--native-panel-radius) 0;
     }
 
-    .native-app-shell .workspace-main {
-        border-radius: var(--studio-radius-lg, 18px);
+    :root[data-runtime="desktop"] .app-shell .workspace-main {
+        border-radius: var(--native-panel-radius);
     }
 
     .sidebar-toggle-button {

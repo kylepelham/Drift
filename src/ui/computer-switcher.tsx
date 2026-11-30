@@ -114,7 +114,7 @@ export function ComputerBrand(props: { switching: Switching | undefined }) {
 function Brand() {
     return (
         <div class="pointer-events-none flex min-w-0 items-center gap-2 text-ink-faint">
-            <DriftLogo class="size-4 shrink-0" />
+            <DriftLogo class="size-6 shrink-0" originalColor />
             <span class="truncate text-xs font-medium">Drift</span>
         </div>
     );
@@ -145,7 +145,7 @@ function Switcher(props: { switching: Switching }) {
                     setMenu({ x: box.left, y: box.bottom + 4 });
                 }}
             >
-                <DriftLogo class="size-4 shrink-0" />
+                <DriftLogo class="size-6 shrink-0" label="Drift" originalColor />
                 <span class="truncate text-xs font-medium">
                     {props.switching.switching() ? t("drift.app.connecting") : shown()}
                 </span>

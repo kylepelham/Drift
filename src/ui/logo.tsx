@@ -7,7 +7,10 @@ import type { JSX } from "solid-js";
 // colour for a frame. A data URI is available synchronously, so the mark never flashes as a block.
 const logo = `data:image/svg+xml,${encodeURIComponent(logoSource)}`;
 
-export function DriftLogo(props: { class?: string; label?: string }) {
+export function DriftLogo(props: { class?: string; label?: string; originalColor?: boolean }) {
+    if (props.originalColor) {
+        return <img class={props.class} src={logo} alt={props.label ?? ""} />;
+    }
     const style: JSX.CSSProperties = {
         "--drift-logo-image": `url("${logo}")`,
     };

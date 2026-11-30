@@ -106,7 +106,7 @@ impl Default for BrowserSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            engine: Kind::Chrome,
+            engine: installed().unwrap_or_default(),
             storage: Storage::Isolated,
             window: Window::Hidden,
         }
@@ -208,13 +208,15 @@ pub(crate) fn with_scheme(url: &str) -> String {
     }
 }
 
-/// The first supported browser installed on this machine. Firefox is checked
-/// first because it is the non-Chromium default on many systems; users can
-/// still choose any detected engine explicitly in Settings.
+/// The first installed Chromium browser, then Firefox as a supported fallback.
 pub fn installed() -> Option<Kind> {
-    [Kind::Firefox, Kind::Chrome, Kind::Edge]
-        .into_iter()
-        .find(|kind| engines::executable(*kind).is_some())
+    installed_preference([Kind::Chrome, Kind::Edge, Kind::Firefox], |kind| {
+        engines::executable(kind).is_some()
+    })
+}
+
+fn installed_preference<const N: usize>(preference: [Kind; N], available: impl Fn(Kind) -> bool) -> Option<Kind> {
+    preference.into_iter().find(|kind| available(*kind))
 }
 
 /// IE mode follows the machine's site list when a group policy sets one up and the first address is one it names
@@ -607,6 +609,26 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_selection_prefers_chromium_before_firefox() {
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge, Kind::Firefox], |_| true),
+            Some(Kind::Chrome)
+        );
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge, Kind::Firefox], |kind| kind == Kind::Edge),
+            Some(Kind::Edge)
+        );
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge, Kind::Firefox], |kind| kind == Kind::Firefox),
+            Some(Kind::Firefox)
+        );
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge, Kind::Firefox], |_| false),
+            None
+        );
+    }
 
     #[test]
     fn a_bare_address_gets_a_scheme() {

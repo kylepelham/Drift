@@ -345,7 +345,6 @@
 
 .settings-dialog {
     border-radius: var(--studio-radius-xl, 24px);
-    clip-path: inset(0 round var(--studio-radius-xl, 24px));
     box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
 }
 
@@ -353,9 +352,6 @@
     inset: 0;
     padding: 1.5rem;
     overflow: auto;
-    border-radius: var(--studio-radius-xl, 24px);
-    clip-path: inset(0 round var(--studio-radius-xl, 24px));
-    background: transparent;
 }
 
 .settings-dialog .settings-nav-panel {

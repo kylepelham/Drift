@@ -30,6 +30,7 @@ import {
     SessionMenu,
     WorkspaceEditModal,
     WorkspaceMenu,
+    DeleteSessionModal,
     type SessionMenuState,
     type WorkspaceMenuState,
 } from "./workspace-dialogs";
@@ -61,6 +62,7 @@ export function Sidebar() {
     });
     const [menu, setMenu] = createSignal<WorkspaceMenuState | null>(null);
     const [sessionMenu, setSessionMenu] = createSignal<SessionMenuState | null>(null);
+    const [deleteSession, setDeleteSession] = createSignal<SessionMenuState | null>(null);
     const [editing, setEditing] = createSignal<string | null>(null);
     const [archive, setArchive] = createSignal(false);
     const [moveStatus, setMoveStatus] = createSignal<{ error: boolean; text: string } | null>(null);
@@ -293,7 +295,17 @@ export function Sidebar() {
                         onBackup={() => void backupThread(state().sessionId)}
                         onFork={() => void forkThread(engine, state().sessionId, state().workspaceId)}
                         onArchive={() => archiveThread(engine, state().sessionId, state().workspaceId)}
+                        onDelete={() => setDeleteSession(state())}
                         onClose={() => setSessionMenu(null)}
+                    />
+                )}
+            </Show>
+            <Show when={deleteSession()}>
+                {(state) => (
+                    <DeleteSessionModal
+                        sessionId={state().sessionId}
+                        title={engine.state.sessions[state().sessionId]?.title ?? t("drift.thread.untitled")}
+                        onClose={() => setDeleteSession(null)}
                     />
                 )}
             </Show>

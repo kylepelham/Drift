@@ -20,8 +20,7 @@
                 "decorations": false,
                 "dragDropEnabled": false,
                 "theme": "Dark",
-                "transparent": true,
-                "backgroundColor": "#00000000",
+                "backgroundColor": "#141517",
                 "visible": false,
                 "center": true
             }
