@@ -1023,7 +1023,9 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   carries a `nudge` part with the count after its `task_result`, and when a worker starts waiting
   or the value is set while the conversation is idle, a `nudge` prompt alone starts a turn
   (`nudge_busy`, steer-free, fenced by the owner's Stop count). The note asks the model to start
-  more from its backlog or say in one line why nothing can start.
+  more from its backlog or say in one line why nothing can start. It is said at most once every
+  10 minutes per conversation (`BUSY_EVERY`, in memory), since workers cycling through waits would
+  otherwise add it to nearly every result; setting the count again says it at once.
 - Handing a result over is claimed and transactional. A claim (`Workers::claim`, in memory: the
   engine, or one call of the parent's) gives one path at a time the right to attach the result.
   `delivered` is set only in the same SQLite write that saves what carries it: the prompt

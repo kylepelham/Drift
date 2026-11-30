@@ -123,7 +123,7 @@ async fn only_the_command_a_worker_waits_on_outlives_its_turn_and_a_stop_ends_bo
 }
 
 #[tokio::test]
-async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working() {
+async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working_but_not_every_time() {
     let h = harness().await;
     let flag = h._dir.join("ws").join("busy.flag");
     h.provider
@@ -131,6 +131,7 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working()
         .push_for("PARENT", text("launched"))
         .push_for("PARENT", text("nothing else can start"))
         .push_for("PARENT", text("result noted"))
+        .push_for("PARENT", text("still nothing"))
         .push_for("CHILD waits", waits_for(&flag))
         .push_for("CHILD waits", text("waiting"))
         .push_for("CHILD waits", text("done waiting"));
@@ -166,20 +167,16 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working()
     until_idle(&h).await;
 
     std::fs::write(&flag, "").unwrap();
-    until_started("the result comes with the count", || nudges().len() == 2).await;
-    let delivery = h
-        .engine
-        .store
-        .transcript(&h.session.id)
-        .unwrap()
-        .into_iter()
-        .rev()
-        .find(|message| {
-            message
-                .parts
-                .iter()
-                .any(|row| matches!(row.part, Part::TaskResult { .. }))
-        })
-        .unwrap();
-    assert!(matches!(delivery.parts.last().unwrap().part, Part::Nudge { .. }));
+    until_started("the result arrives", || {
+        parts_of(&h, &h.session.id)
+            .iter()
+            .any(|part| matches!(part, Part::TaskResult { .. }))
+    })
+    .await;
+    until_idle(&h).await;
+    assert_eq!(nudges().len(), 1, "told once, not again with every result");
+
+    h.engine.set_keep_busy(&h.session.id, 3).unwrap();
+    until_started("setting it again tells it again", || nudges().len() == 2).await;
+    assert!(nudges()[1].starts_with("Keep busy: 0 of the 3"), "{}", nudges()[1]);
 }

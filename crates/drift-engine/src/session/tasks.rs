@@ -180,6 +180,8 @@ pub struct Workers {
     /// How many workers hold each tag, and the wake for those waiting when one lets go or the limits change.
     tagged: Mutex<HashMap<String, usize>>,
     tag_freed: tokio::sync::Notify,
+    /// When each conversation that keeps workers busy was last told it has too few.
+    busy_told: Mutex<HashMap<String, std::time::Instant>>,
 }
 
 /// A worker's hold on its tags, given back when it is dropped.
@@ -274,7 +276,24 @@ impl Workers {
             claims: Mutex::default(),
             tagged: Mutex::default(),
             tag_freed: tokio::sync::Notify::new(),
+            busy_told: Mutex::default(),
         }
+    }
+
+    /// Whether `parent` may be told it has too few workers now, at most once per `every`; telling it is recorded.
+    pub(crate) fn tell_busy(&self, parent: &str, every: std::time::Duration) -> bool {
+        let mut told = self.busy_told.lock().unwrap();
+        let now = std::time::Instant::now();
+        if told.get(parent).is_some_and(|at| now.duration_since(*at) < every) {
+            return false;
+        }
+        told.insert(parent.to_string(), now);
+        true
+    }
+
+    /// Lets `parent` be told again at once, as when its count was just set.
+    pub(crate) fn forget_busy(&self, parent: &str) {
+        self.busy_told.lock().unwrap().remove(parent);
     }
 
     /// Waits until each of `tags` is under its limit, then holds them all; `None` if `token` stops it first.

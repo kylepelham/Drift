@@ -16,6 +16,9 @@ use crate::session::types::{Part, Session};
 /// How long one wait on a command lasts before it starts over; the wait itself has no limit.
 const WAIT_ROUND: Duration = Duration::from_secs(60 * 60);
 
+/// How often a conversation below the count it keeps busy is told so; each worker's end would be too often.
+const BUSY_EVERY: Duration = Duration::from_secs(10 * 60);
+
 /// How a worker ends: its state, its result and the outcome its launching call reports.
 type End = (TaskState, String, &'static str);
 
@@ -78,6 +81,7 @@ impl Engine {
     pub fn set_keep_busy(self: &Arc<Self>, id: &str, count: u8) -> rusqlite::Result<Option<Session>> {
         let session = self.store.set_session_keep_busy(id, count)?;
         if session.is_some() {
+            self.workers.forget_busy(id);
             let (_, generation) = self.worker_scope(id);
             self.nudge_busy(id, generation);
         }
@@ -91,7 +95,10 @@ impl Engine {
         if self.turns.is_running(parent) {
             return;
         }
-        let (Some(text), Some(scope)) = (self.busy_note(parent), self.scope_at(parent, generation)) else {
+        let Some(scope) = self.scope_at(parent, generation) else {
+            return;
+        };
+        let Some(text) = self.busy_note(parent) else {
             return;
         };
 
@@ -113,7 +120,8 @@ impl Engine {
         });
     }
 
-    /// What `parent` is told when fewer of its background workers are running or queued than it keeps busy.
+    /// What `parent` is told when fewer of its background workers are running or queued than it keeps busy, at most
+    /// once per [`BUSY_EVERY`].
     pub(super) fn busy_note(&self, parent: &str) -> Option<String> {
         let session = self.store.session(parent).ok().flatten()?;
         let want = usize::from(session.keep_busy);
@@ -133,7 +141,7 @@ impl Engine {
             count(TaskState::Waiting),
         );
 
-        (running + queued < want).then(|| {
+        (running + queued < want && self.workers.tell_busy(parent, BUSY_EVERY)).then(|| {
             format!(
                 "Keep busy: {running} of the {want} subagents this conversation keeps working are running \
                  ({waiting} waiting on commands they started, {queued} queued). Start more from the backlog now, \
