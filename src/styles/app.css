@@ -396,6 +396,7 @@ body,
     min-height: 0;
     overflow: hidden;
     overscroll-behavior: none;
+    background: transparent;
 }
 
 html[data-runtime="remote"],
@@ -406,7 +407,7 @@ html[data-runtime="remote"] #root {
 
 body {
     font-family: var(--font-sans);
-    background: var(--bg);
+    background: transparent;
     color: var(--ink);
     overflow: hidden;
     user-select: none;
@@ -1304,6 +1305,7 @@ html[data-runtime="desktop"],
 html[data-runtime="desktop"] body,
 html[data-runtime="desktop"] #root {
     background: transparent;
+    overflow: hidden;
 }
 
 .native-app-shell {
@@ -1312,6 +1314,7 @@ html[data-runtime="desktop"] #root {
     padding: 8px;
     border: 1px solid color-mix(in srgb, var(--edge) 82%, transparent);
     border-radius: 20px;
+    clip-path: inset(0 round 20px);
     background: var(--bg);
     box-shadow: 0 10px 36px rgb(0 0 0 / 22%);
     transition:
