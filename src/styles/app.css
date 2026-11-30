@@ -1318,10 +1318,8 @@ html[data-runtime="desktop"] #root {
     box-sizing: border-box;
     gap: var(--native-shell-inset);
     padding: var(--native-shell-inset);
-    border: 1px solid color-mix(in srgb, var(--edge) 82%, transparent);
     border-radius: var(--native-shell-radius);
     background: var(--bg);
-    box-shadow: 0 10px 36px rgb(0 0 0 / 22%);
     transition:
         background-color 160ms ease,
         border-color 160ms ease;
@@ -1406,9 +1404,7 @@ html[data-runtime="desktop"] #root {
         --native-panel-radius: 13px;
         gap: 0.5rem;
         padding: 0.5rem;
-        border: 1px solid var(--edge);
         border-radius: var(--native-shell-radius);
-        box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
     }
 
     :root[data-runtime="desktop"] .app-shell .app-sidebar {
