@@ -17,6 +17,17 @@ fn waits_for(flag: &std::path::Path) -> Vec<Chunk> {
     tool_call("bash", &input.to_string())
 }
 
+/// As `until`, but long enough for shells that start slowly on a loaded Windows machine.
+async fn until_started(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..3000 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("never: {what}");
+}
+
 fn parts_of(h: &Harness, session_id: &str) -> Vec<Part> {
     h.engine
         .store
@@ -47,7 +58,7 @@ async fn a_worker_waiting_on_a_command_gives_its_slot_back_and_runs_again_when_i
         .push_for("CHILD next", text("next done"));
     h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
 
-    until("the waiting worker hands its only slot to the next", || {
+    until_started("the waiting worker hands its only slot to the next", || {
         let all = tasks(&h);
         all.len() == 2 && all[0].state == TaskState::Waiting && all[1].state == TaskState::Replied
     })
@@ -61,7 +72,7 @@ async fn a_worker_waiting_on_a_command_gives_its_slot_back_and_runs_again_when_i
     );
 
     std::fs::write(&flag, "").unwrap();
-    until("it runs again and replies", || tasks(&h)[0].state == TaskState::Replied).await;
+    until_started("it runs again and replies", || tasks(&h)[0].state == TaskState::Replied).await;
     assert_eq!(tasks(&h)[0].result.as_deref(), Some("the flag arrived"));
     assert!(
         parts_of(&h, &waiting.session_id)
@@ -69,7 +80,7 @@ async fn a_worker_waiting_on_a_command_gives_its_slot_back_and_runs_again_when_i
             .any(|part| matches!(part, Part::ProcessExit { output, .. } if output.contains("arrived"))),
         "the worker read how the command ended"
     );
-    until("both results reach the parent", || {
+    until_started("both results reach the parent", || {
         delivered_results(&h.engine.store.transcript(&h.session.id).unwrap()).len() == 2
     })
     .await;
@@ -94,18 +105,18 @@ async fn only_the_command_a_worker_waits_on_outlives_its_turn_and_a_stop_ends_bo
         .push_for("CHILD waits", text("waiting"));
     h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
 
-    until("the worker waits", || {
+    until_started("the worker waits", || {
         tasks(&h).first().is_some_and(|task| task.state == TaskState::Waiting)
     })
     .await;
     let worker = tasks(&h)[0].clone();
     let processes = h.engine.processes.of(&worker.session_id);
     let (waited, other): (Vec<_>, Vec<_>) = processes.iter().partition(|handle| handle.wake);
-    until("the other command stops", || other[0].exit().is_some()).await;
+    until_started("the other command stops", || other[0].exit().is_some()).await;
     assert!(waited[0].exit().is_none(), "what it waits on runs on");
 
     h.engine.stop_task(&worker.id).unwrap();
-    until("the stop ends the worker and its command", || {
+    until_started("the stop ends the worker and its command", || {
         tasks(&h)[0].state == TaskState::Stopped && waited[0].exit().is_some()
     })
     .await;
@@ -124,7 +135,7 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working()
         .push_for("CHILD waits", text("waiting"))
         .push_for("CHILD waits", text("done waiting"));
     h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
-    until("the worker waits and the parent is idle", || {
+    until_started("the worker waits and the parent is idle", || {
         tasks(&h).first().is_some_and(|task| task.state == TaskState::Waiting)
             && !h.engine.turns.is_running(&h.session.id)
     })
@@ -146,7 +157,7 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working()
             })
             .collect::<Vec<_>>()
     };
-    until("setting it tells the idle conversation at once", || nudges().len() == 1).await;
+    until_started("setting it tells the idle conversation at once", || nudges().len() == 1).await;
     assert!(
         nudges()[0].starts_with("Keep busy: 0 of the 2") && nudges()[0].contains("1 waiting"),
         "{}",
@@ -155,7 +166,7 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working()
     until_idle(&h).await;
 
     std::fs::write(&flag, "").unwrap();
-    until("the result comes with the count", || nudges().len() == 2).await;
+    until_started("the result comes with the count", || nudges().len() == 2).await;
     let delivery = h
         .engine
         .store

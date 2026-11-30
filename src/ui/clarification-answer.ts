@@ -33,9 +33,14 @@ export function commandNote(entry: MessageEntry, known: (name: string) => boolea
     return { items: [], text, preview: args, command: `/${name}`, body: sent.trim() === text ? undefined : sent };
 }
 
+/** A user message's parts without those riding along on it. */
+export function ownParts(entry: MessageEntry) {
+    return entry.parts.filter((part) => !riders.includes(part.type));
+}
+
 export function clarificationAnswer(entry: MessageEntry): ClarificationAnswer | undefined {
     // Worker results and engine notes (an instructions change, a process exit) ride along; they are not the user's words.
-    const visible = entry.parts.filter((part) => !riders.includes(part.type));
+    const visible = ownParts(entry);
     if (entry.info.role !== "user" || visible.length !== 1) return;
 
     const part = visible[0];

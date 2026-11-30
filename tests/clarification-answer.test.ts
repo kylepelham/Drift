@@ -1,5 +1,5 @@
 import { entrySearchText, transcriptMatches } from "../src/state/transcript-search";
-import { clarificationAnswer } from "../src/ui/clarification-answer";
+import { clarificationAnswer, ownParts } from "../src/ui/clarification-answer";
 import { messageText } from "../src/engine/store";
 import { expect, test } from "bun:test";
 
@@ -364,4 +364,21 @@ test("an answer stays an answer when an instructions change rides in the same me
     const message = { ...answer, parts: [update, ...answer.parts] } as unknown as MessageEntry;
 
     expect(clarificationAnswer(message)?.preview).toBe("Blue");
+});
+
+test("a worker's result riding on a nudge is not the message's own part", () => {
+    const base = { messageId: "u1", sessionId: "s1" };
+    const result = {
+        ...base,
+        id: "p1",
+        type: "task_result" as const,
+        taskId: "tsk_1",
+        description: "Scout",
+        outcome: "replied",
+        text: "found it",
+        workerSessionId: "ses_w",
+    };
+    const nudge = { ...base, id: "p2", type: "nudge" as const, text: "Keep busy: 9 of the 10" };
+
+    expect(ownParts({ ...entry(), parts: [result, nudge] }).map((part) => part.type)).toEqual(["nudge"]);
 });

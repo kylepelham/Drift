@@ -1,6 +1,6 @@
+import { clarificationAnswer, commandNote, ownParts, type ClarificationAnswer } from "./clarification-answer";
 import { createMemo, createRenderEffect, createSignal, For, Match, onMount, Show, Switch } from "solid-js";
 import { groupParts, updatePartGroupSlots, type PartGroup, type PartGroupSlot } from "./message-groups";
-import { clarificationAnswer, commandNote, type ClarificationAnswer } from "./clarification-answer";
 import { IconArrowUpRight, IconBranch, IconCheck, IconCopy, IconSlash, IconUndo } from "./icons";
 import { collapseCompaction, compactionCollapsed, editedFilesCard } from "../state/prefs";
 import { messageText, modelInfo, sessionBusy, type MessageEntry } from "../engine/store";
@@ -349,10 +349,11 @@ function noteLabel(answer: ClarificationAnswer) {
     return t("drift.question.answered");
 }
 
-/** A prompt made only of the engine's nudges, which keep an orchestrator working; not the user's words. */
+/** A prompt made only of the engine's nudges (a worker's result may ride along); not the user's words. */
 function orchestratorNudge(entry: MessageEntry): ClarificationAnswer | undefined {
-    if (entry.info.role !== "user" || !entry.parts.length) return;
-    if (!entry.parts.every((part) => part.type === "nudge")) return;
+    const own = ownParts(entry);
+    if (entry.info.role !== "user" || !own.length) return;
+    if (!own.every((part) => part.type === "nudge")) return;
 
     const text = messageText(entry);
     return { text, preview: text.replace(/\s+/g, " ").trim(), items: [], nudge: true };
