@@ -8,6 +8,8 @@ use crate::hook::PluginInfo;
 const DISABLED_PLUGINS_KEY: &str = "disabledPlugins";
 /// Skill folders the user switched off in Settings; the files themselves are never touched.
 const DISABLED_SKILLS_KEY: &str = "disabledSkills";
+/// Skills limited to explicit invocation; they remain available to the user and slash menu.
+const EXPLICIT_SKILLS_KEY: &str = "explicitSkills";
 const REGISTRY_SOURCES_KEY: &str = "registrySources";
 
 #[derive(Debug, thiserror::Error)]
@@ -163,6 +165,29 @@ impl Engine {
             .into_iter()
             .map(PathBuf::from)
             .collect()
+    }
+
+    /// Skill folders that Drift may load only after an explicit user invocation.
+    pub fn explicit_skills(&self) -> Vec<PathBuf> {
+        self.store
+            .setting::<Vec<String>>(EXPLICIT_SKILLS_KEY)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    /// Selects whether Drift may suggest a skill or only load it when the user asks for it.
+    pub fn set_skill_explicit(&self, folder: &Path, explicit: bool) -> rusqlite::Result<()> {
+        let key = folder.to_string_lossy().into_owned();
+        let mut explicit_skills: Vec<String> = self.store.setting(EXPLICIT_SKILLS_KEY)?.unwrap_or_default();
+        explicit_skills.retain(|entry| *entry != key);
+        if explicit {
+            explicit_skills.push(key);
+        }
+        self.store.set_setting(EXPLICIT_SKILLS_KEY, &explicit_skills)
     }
 
     /// Turns a skill on or off for every workspace and session from the next turn; its files stay as they are.

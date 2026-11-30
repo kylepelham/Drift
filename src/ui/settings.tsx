@@ -98,6 +98,10 @@ function SettingsModal(props: { onClose: () => void }) {
     });
 
     const selectSection = (next: Section) => {
+        content.dataset.sectionChanging = "true";
+        window.setTimeout(() => {
+            if (content.isConnected) delete content.dataset.sectionChanging;
+        }, 220);
         setSettingsSection(next);
         setSettingsDetail(true);
         setQuery("");
@@ -111,7 +115,7 @@ function SettingsModal(props: { onClose: () => void }) {
     return (
         <div
             data-modal-layer
-            class="fixed inset-0 z-30 flex items-center justify-center bg-black/50"
+            class="settings-modal-layer fixed inset-0 z-30 flex items-center justify-center bg-black/50"
             onPointerDown={(event) => closeOnBackdropPointerDown(event, props.onClose, dialog)}
         >
             <div
@@ -120,7 +124,7 @@ function SettingsModal(props: { onClose: () => void }) {
                 aria-modal="true"
                 aria-label={t("sidebar.settings")}
                 tabIndex={-1}
-                class="settings-dialog settings-scale fade-up flex h-[calc((100vh-1rem)/var(--zoom-scale,1))] w-[calc((100vw-1rem)/var(--zoom-scale,1))] overflow-hidden rounded-xl border border-edge bg-overlay shadow-2xl shadow-black/40 sm:h-[min(56rem,calc((100vh-3rem)/var(--zoom-scale,1)))] sm:w-[min(76rem,calc((100vw-3rem)/var(--zoom-scale,1)))]"
+                class="settings-dialog settings-scale fade-up flex h-[calc((100vh-1rem)/var(--zoom-scale,1))] w-[calc((100vw-1rem)/var(--zoom-scale,1))] overflow-hidden rounded-xl border border-edge bg-overlay sm:h-[min(56rem,calc((100vh-3rem)/var(--zoom-scale,1)))] sm:w-[min(76rem,calc((100vw-3rem)/var(--zoom-scale,1)))]"
                 classList={{ "settings-detail": detail() }}
                 onClick={(event) => event.stopPropagation()}
             >

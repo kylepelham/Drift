@@ -186,3 +186,10 @@ once, so OpenCode's MIT license ships with the app at `licenses/opencode-LICENSE
 ## License
 
 Drift is available under the [MIT License](LICENSE). Copyright (c) 2026 Kyle Pelham.
+
+## Community Contributions
+
+The capability picker, skill invocation controls, and rounded settings surface in this
+fork were developed by Alessandro (`itsnilith`) with a healthy respect for commas,
+corners, and plugins that would rather not install themselves. They are kept generic
+so they can serve any Drift workspace and agent configuration.

@@ -742,6 +742,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/custom/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveCustomProvider"];
+        post?: never;
+        delete: operations["removeCustomProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/questions": {
         parameters: {
             query?: never;
@@ -2080,6 +2112,19 @@ export interface components {
             password?: string | null;
             user: string;
         };
+        /** @description Provider definitions added by the user, separate from built-in provider overrides. */
+        CustomProvider: {
+            config: components["schemas"]["ProviderConfig"];
+            id: string;
+        };
+        CustomProviderInput: {
+            apiKeyEnv?: string | null;
+            baseUrl: string;
+            models: {
+                [key: string]: components["schemas"]["ProviderModel"];
+            };
+            name: string;
+        };
         /** @enum {string} */
         Decision: "allow" | "deny" | "ask";
         /** @description An alert, confirm or prompt waiting on a page; nothing else runs on it until it is answered. */
@@ -3210,6 +3255,32 @@ export interface components {
             /** @description A subscription sign-in, which takes turns with the provider's others; else an API key. */
             signedIn: boolean;
         };
+        /** @description A provider the user adds (any OpenAI-compatible server) or re-points (a gateway, a remote LM Studio). */
+        ProviderConfig: {
+            /**
+             * @description The environment variable holding its key. A new provider without one takes no key.
+             * @default null
+             */
+            apiKeyEnv: string | null;
+            /**
+             * @description Where its requests go: an OpenAI-compatible `/v1` root for a new provider or LM Studio, Ollama's own root.
+             * @default null
+             */
+            baseUrl: string | null;
+            /**
+             * Format: int64
+             * @description The largest window its models run with, in tokens: Ollama allocates memory for the whole window a
+             *     request asks for, so a model trained for far more than the machine can hold is kept to this.
+             * @default null
+             */
+            contextLimit: number | null;
+            /** @default {} */
+            models: {
+                [key: string]: components["schemas"]["ProviderModel"];
+            };
+            /** @default null */
+            name: string | null;
+        };
         /** @description Where a route sits among its maker's others, so settings can show them as one provider. */
         ProviderFamily: {
             china: boolean;
@@ -3218,6 +3289,25 @@ export interface components {
             name: string;
             /** @description A coding plan's endpoint rather than pay-as-you-go. */
             plan: boolean;
+        };
+        /** @description A model of a user's provider, as the catalog needs it. */
+        ProviderModel: {
+            /**
+             * Format: int64
+             * @description Context window in tokens; 0 when unknown.
+             * @default 0
+             */
+            context: number;
+            /** @default false */
+            images: boolean;
+            /** @default null */
+            name: string | null;
+            /**
+             * Format: int64
+             * @description Longest reply in tokens; 0 when unknown.
+             * @default 0
+             */
+            output: number;
         };
         /** @description One provider's options, all off by default. */
         ProviderOptions: {
@@ -3650,6 +3740,8 @@ export interface components {
         };
         SkillEnabled: {
             enabled: boolean;
+            /** @description Only the user may load this skill; Drift will not invoke it autonomously. */
+            explicitOnly?: boolean | null;
             /** @description The skill's folder, as listed. */
             path: string;
             /** @description The workspace the skill belongs to, for one of its own. */
@@ -3915,6 +4007,7 @@ export interface components {
         UserSkill: {
             description: string;
             enabled: boolean;
+            explicitOnly: boolean;
             name: string;
             /** @description The pack it came from, by id; none for the user's own. */
             pack?: string | null;
@@ -5484,6 +5577,81 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listCustomProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomProvider"][];
+                };
+            };
+        };
+    };
+    saveCustomProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomProviderInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomProvider"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeCustomProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

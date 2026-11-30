@@ -239,7 +239,7 @@ test("General settings expose preview modes and custom-only per-type toggles", a
 
 test("appearance offers bases with a custom one, light or dark by its background", async () => {
     const { setCustomTheme, setTheme, lightTheme, themes } = await import("../src/state/theme");
-    expect(themes[0]).toBe("drift-charcoal");
+    expect(themes[0]).toBe("drift-studio");
     expect(themes).toContain("drift-claude");
     expect(themes).toContain("drift-mocha");
     expect(themes.at(-1)).toBe("drift-custom");

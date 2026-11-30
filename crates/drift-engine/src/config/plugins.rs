@@ -1,6 +1,7 @@
 //! Installing registry plugins: fetched, hash-checked, written under the user's config and listed in their drift.json.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::Value;
 
@@ -170,6 +171,8 @@ pub(super) fn edit_file(
     dir: &Path,
     change: impl FnOnce(&Path, &mut serde_json::Map<String, Value>) -> Result<(), PluginError>,
 ) -> Result<(), PluginError> {
+    static EDIT_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    let _guard = EDIT_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
     let path = dir.join(super::FILE);
     let mut file = read_file(&path)?;
     change(&path, &mut file)?;

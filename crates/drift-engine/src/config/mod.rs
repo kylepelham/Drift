@@ -33,7 +33,10 @@ pub use file::{
     WorktreeFile,
 };
 pub use overrides::{AgentOverride, ModelPin};
-pub use user::{set_local_server, set_lsp_enabled, user_lsp, user_plugins, user_providers};
+pub use user::{
+    custom_providers, remove_custom_provider, set_custom_provider, set_local_server, set_lsp_enabled, user_lsp,
+    user_plugins, user_providers,
+};
 
 use crate::permission::{Decision, Policy, Rule};
 use crate::session::types::ModelRef;
@@ -172,20 +175,36 @@ impl Config {
 
     /// As [`Self::load`], leaving out the skills in folders the user switched off.
     pub fn load_skipping(workspace: &Path, off: &[PathBuf]) -> Self {
-        Self::load_from(workspace, home().as_deref(), off, &[])
+        Self::load_from(workspace, home().as_deref(), off, &[], &[])
     }
 
     /// As [`Self::load_skipping`], with the bundles that are on: their agents and commands under the user's
     /// and the workspace's own, their skills after every other skill folder.
     pub fn load_with(workspace: &Path, off: &[PathBuf], bundles: &[bundles::Active]) -> Self {
-        Self::load_from(workspace, home().as_deref(), off, bundles)
+        Self::load_from(workspace, home().as_deref(), off, bundles, &[])
+    }
+
+    /// As [`Self::load_with`], also keeping autonomous skill invocation opt-in by folder.
+    pub fn load_with_skill_modes(
+        workspace: &Path,
+        off: &[PathBuf],
+        bundles: &[bundles::Active],
+        explicit: &[PathBuf],
+    ) -> Self {
+        Self::load_from(workspace, home().as_deref(), off, bundles, explicit)
     }
 
     pub fn load_with_home(workspace: &Path, home: Option<&Path>) -> Self {
-        Self::load_from(workspace, home, &[], &[])
+        Self::load_from(workspace, home, &[], &[], &[])
     }
 
-    fn load_from(workspace: &Path, home: Option<&Path>, off: &[PathBuf], bundles: &[bundles::Active]) -> Self {
+    fn load_from(
+        workspace: &Path,
+        home: Option<&Path>,
+        off: &[PathBuf],
+        bundles: &[bundles::Active],
+        explicit_skills: &[PathBuf],
+    ) -> Self {
         let mut config = Self {
             agents: builtin_agents(),
             programs: bundles.iter().filter_map(bundles::Active::programs).collect(),
@@ -217,6 +236,11 @@ impl Config {
         }
         for bundle in bundles {
             config.add_bundle_skills(bundle);
+        }
+        for skill in &mut config.skills {
+            if explicit_skills.contains(&crate::tool::canonical(Path::new(&skill.path))) {
+                skill.invocation.model = false;
+            }
         }
         config.add_builtin_skills();
         config.add_skill_commands();

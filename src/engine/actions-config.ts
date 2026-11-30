@@ -351,8 +351,13 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         setLanguageServerEnabled: (name: string, enabled: boolean, directory?: string) =>
             requireClient().setLanguageServerEnabled(name, enabled, directory ? workspaces().id(directory) : undefined),
         skills: (directory?: string) => requireClient().skills(directory ? workspaces().id(directory) : undefined),
-        setSkillEnabled: (path: string, enabled: boolean, directory?: string) =>
-            requireClient().setSkillEnabled(path, enabled, directory ? workspaces().id(directory) : undefined),
+        setSkillEnabled: (path: string, enabled: boolean, directory?: string, explicitOnly?: boolean) =>
+            requireClient().setSkillEnabled(
+                path,
+                enabled,
+                directory ? workspaces().id(directory) : undefined,
+                explicitOnly,
+            ),
         skillPacks: () => requireClient().skillPacks(),
         installSkillPack: (body: {
             id: string;

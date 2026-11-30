@@ -1,5 +1,4 @@
 import { backgroundWork, modelInfo, needsProvider, resolveModel, savedChoice, sessionBusy } from "../engine/store";
-import { IconBranch, IconCheck, IconLayers, IconMic, IconPaperclip, IconPlug, IconShieldCheck } from "./icons";
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { activeWorkspace, pickWorkspace, workspaces, workspacesReady } from "../state/workspaces";
 import { createComposerSubmissionGuard, createComposerSubmit } from "./composer-submit";
@@ -62,6 +61,18 @@ import {
     takeDraftAccount,
     updatePrefs,
 } from "../state/prefs";
+import {
+    IconBranch,
+    IconCheck,
+    IconLayers,
+    IconMic,
+    IconPaperclip,
+    IconPlug,
+    IconShieldCheck,
+    IconSparkles,
+} from "./icons";
+
+import type { CapabilitySuggestion } from "./composer-mentions";
 
 // Autosize ceiling; matches the textarea's `max-h-50` (12.5rem).
 const maxComposerHeightPx = 200;
@@ -79,6 +90,13 @@ export function composerSendKey(event: KeyboardEvent, touch: boolean) {
 export function Composer() {
     const engine = useEngine();
     const [manageModels, setManageModels] = createSignal(false);
+    const [capabilitySkills, setCapabilitySkills] = createSignal<Awaited<ReturnType<typeof engine.actions.skills>>>([]);
+    const [capabilityPlugins, setCapabilityPlugins] = createSignal<Awaited<ReturnType<typeof engine.actions.plugins>>>(
+        [],
+    );
+    const [capabilityTools, setCapabilityTools] = createSignal<string[]>([]);
+    const [capabilitiesLoading, setCapabilitiesLoading] = createSignal(false);
+    const [capabilityRefresh, setCapabilityRefresh] = createSignal(0);
     // A new thread may start in its own worktree; the engine makes it before the first reply.
     const [inWorktree, setInWorktree] = createSignal(false);
     // Ultra for a thread not started yet; it is set on the thread before its first prompt goes.
@@ -189,8 +207,99 @@ export function Composer() {
         setMentions,
         ready: () => ready(),
         findFiles: (query) => engine.actions.findFiles(query),
+        capabilities: () => capabilityItems(),
+        activateCapability: (item) => void toggleCapability(item),
         resize: () => resize(),
     });
+
+    const reloadCapabilities = () => setCapabilityRefresh((value) => value + 1);
+
+    let capabilityRequest = 0;
+    createEffect(() => {
+        capabilityRefresh();
+        const workspace = activeWorkspace()?.path;
+        const request = ++capabilityRequest;
+        if (!ready()) {
+            setCapabilitiesLoading(false);
+            return;
+        }
+        setCapabilitiesLoading(true);
+        void Promise.all([engine.actions.skills(workspace), engine.actions.plugins(), engine.actions.toolNames(workspace)])
+            .then(([skills, plugins, tools]) => {
+                if (request !== capabilityRequest) return;
+                setCapabilitySkills(skills);
+                setCapabilityPlugins(plugins);
+                setCapabilityTools(tools.map((tool) => tool.name));
+            })
+            .catch((cause: unknown) => {
+                if (request === capabilityRequest) actionFailed(engine, t("drift.composer.capabilities"), cause);
+            })
+            .finally(() => {
+                if (request === capabilityRequest) setCapabilitiesLoading(false);
+            });
+    });
+
+    const capabilityItems = createMemo<CapabilitySuggestion[]>(() => [
+        ...engine.state.agents
+            .filter((agent) => !agent.hidden && agent.mode !== "subagent")
+            .map((agent) => ({
+                kind: "agent" as const,
+                id: agent.name,
+                label: agent.name,
+                detail: agent.description,
+                enabled: agent.name === prefs().agent,
+            })),
+        ...capabilitySkills().map((skill) => ({
+            kind: "skill" as const,
+            id: skill.path,
+            label: skill.name,
+            detail: skill.description,
+            enabled: skill.enabled,
+        })),
+        ...capabilityPlugins().map((plugin) => ({
+            kind: "plugin" as const,
+            id: plugin.path,
+            label: plugin.name,
+            detail: plugin.error ?? plugin.capabilities?.join(", "),
+            enabled: plugin.enabled,
+        })),
+        ...capabilityTools().map((tool) => ({
+            kind: "tool" as const,
+            id: tool,
+            label: tool,
+            detail: t("drift.composer.capability.available"),
+            enabled: true,
+        })),
+    ]);
+
+    async function toggleCapability(item: CapabilitySuggestion) {
+        try {
+            if (item.kind === "agent") {
+                updatePrefs(selectedSession(), { agent: item.id });
+                return;
+            }
+            if (item.kind === "tool") {
+                setDraft(`${draft()} Use the ${item.label} tool.`.trimStart());
+                return;
+            }
+            if (item.kind === "skill") {
+                const found = capabilitySkills().find((skill) => skill.path === item.id);
+                if (!found) return;
+                setCapabilitySkills(
+                    await engine.actions.setSkillEnabled(
+                        found.path,
+                        !found.enabled,
+                        found.workspace ? activeWorkspace()?.path : undefined,
+                    ),
+                );
+            } else {
+                await engine.actions.setPluginEnabled(item.id, !item.enabled);
+                setCapabilityPlugins(await engine.actions.reloadPlugins());
+            }
+        } catch (cause) {
+            actionFailed(engine, item.label, cause);
+        }
+    }
 
     const busy = () => {
         const id = selectedSession();
@@ -230,11 +339,19 @@ export function Composer() {
 
     const agentItems = createMemo<PickerItem[]>(() =>
         engine.state.agents
-            .filter((agent) => agent.mode !== "subagent" && !agent.hidden)
-            .map((agent) => ({ id: agent.name, label: agentLabel(agent.name), hint: agent.description })),
+            .filter(
+                (agent) => agent.mode !== "subagent" && !agent.hidden,
+            )
+            .map((agent) => ({
+                id: agent.name,
+                label: agentLabel(agent.name),
+                hint: agent.description,
+            })),
     );
 
-    const prefs = () => prefsFor(selectedSession(), savedChoice(engine.state, selectedSession()));
+    const prefs = () => {
+        return prefsFor(selectedSession(), savedChoice(engine.state, selectedSession()));
+    };
     const model = () => resolveModel(engine.state, prefs().model);
     const modelName = () => modelInfo(engine.state, model())?.name;
     const modelId = () => {
@@ -242,7 +359,10 @@ export function Composer() {
         return ref ? `${ref.providerID}/${ref.modelID}` : undefined;
     };
 
-    const variants = createMemo(() => variantNames(modelInfo(engine.state, model())));
+    const variants = createMemo(() => {
+        const info = modelInfo(engine.state, model());
+        return variantNames(info);
+    });
     const variantItems = createMemo<PickerItem[]>(() => [
         { id: "default", label: t("common.default") },
         ...variants().map((name) => ({ id: name, label: reasoningLevelLabel(name) })),
@@ -643,6 +763,8 @@ export function Composer() {
                             label={t("drift.composer.thinkingLevel")}
                             items={variantItems()}
                             selected={variant() ?? "default"}
+                            disabled={!variants().length}
+                            title={!variants().length ? t("drift.model.details.reasoning") : undefined}
                             keybind="thinkingPicker"
                             icon={
                                 <Show when={ultraOn()}>
@@ -666,6 +788,57 @@ export function Composer() {
                                 </button>
                             }
                             onPick={(id) => updatePrefs(selectedSession(), { variant: id === "default" ? null : id })}
+                        />
+                        <Picker
+                            items={capabilityItems().map((item) => ({
+                                id: item.id,
+                                label: item.label,
+                                detail: item.detail,
+                                group:
+                                    item.kind === "agent"
+                                        ? t("drift.settings.agents")
+                                        : item.kind === "skill"
+                                          ? t("drift.settings.skills")
+                                          : item.kind === "tool"
+                                            ? t("drift.composer.capability.tool")
+                                            : t("drift.settings.plugins"),
+                                hint: item.enabled
+                                    ? t("drift.composer.capability.disable")
+                                    : t("drift.composer.capability.enable"),
+                            }))}
+                            checked={capabilityItems()
+                                .filter((item) => item.enabled)
+                                .map((item) => item.id)}
+                            label={t("drift.composer.capabilities")}
+                            icon={<IconSparkles class="size-3.5 shrink-0" />}
+                            fallbackLabel={
+                                capabilitiesLoading() ? t("common.loading") : t("drift.composer.capabilities")
+                            }
+                            onManage={() => openSettings("Skills")}
+                            footer={
+                                <div class="space-y-0.5">
+                                    <button
+                                        type="button"
+                                        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink-muted hover:bg-raised hover:text-ink"
+                                        onClick={reloadCapabilities}
+                                    >
+                                        <IconBranch class="size-3.5 shrink-0" />
+                                        {t("drift.plugins.reload")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink-muted hover:bg-raised hover:text-ink"
+                                        onClick={() => openSettings("Plugins")}
+                                    >
+                                        <IconPlug class="size-3.5 shrink-0" />
+                                        {t("drift.settings.plugins")}
+                                    </button>
+                                </div>
+                            }
+                            onPick={(id) => {
+                                const item = capabilityItems().find((candidate) => candidate.id === id);
+                                if (item) void toggleCapability(item);
+                            }}
                         />
                     </div>
                     <div class="composer-action-buttons ml-auto flex shrink-0 items-center gap-1">

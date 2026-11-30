@@ -16,6 +16,79 @@ pub fn user_providers() -> BTreeMap<String, ProviderConfig> {
     home().map(|home| user_providers_in(&home)).unwrap_or_default()
 }
 
+/// Custom OpenAI-compatible providers, separated from built-in providers that may also be re-pointed.
+pub fn custom_providers() -> BTreeMap<String, ProviderConfig> {
+    user_providers()
+        .into_iter()
+        .filter(|(id, _)| id.starts_with("custom-"))
+        .collect()
+}
+
+/// Adds or replaces one custom provider without changing the user's other Drift settings.
+pub fn set_custom_provider(id: &str, config: &ProviderConfig) -> Result<(), super::plugins::PluginError> {
+    if !valid_custom_provider_id(id) {
+        return Err(super::plugins::PluginError::Setting(
+            "a custom provider id must start with custom- and contain only lowercase letters, digits and dashes".into(),
+        ));
+    }
+    set_custom_provider_in(&super::plugins::config_dir()?, id, config)
+}
+
+fn valid_custom_provider_id(id: &str) -> bool {
+    id.strip_prefix("custom-").is_some_and(|suffix| {
+        !suffix.is_empty()
+            && suffix
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    }) && id.len() <= 64
+}
+
+fn set_custom_provider_in(dir: &Path, id: &str, config: &ProviderConfig) -> Result<(), super::plugins::PluginError> {
+    if !valid_custom_provider_id(id) {
+        return Err(super::plugins::PluginError::Setting(
+            "invalid custom provider id".into(),
+        ));
+    }
+    super::plugins::edit_file(dir, |_, file| {
+        let providers = file.entry("providers").or_insert_with(|| Value::Object(Map::new()));
+        let Value::Object(providers) = providers else {
+            return Err(super::plugins::PluginError::Setting(
+                "providers must be an object".into(),
+            ));
+        };
+        providers.insert(id.to_owned(), serde_json::to_value(config)?);
+        Ok(())
+    })
+}
+
+/// Removes one custom provider while keeping built-in provider overrides and unrelated settings intact.
+pub fn remove_custom_provider(id: &str) -> Result<(), super::plugins::PluginError> {
+    if !valid_custom_provider_id(id) {
+        return Err(super::plugins::PluginError::Setting(
+            "invalid custom provider id".into(),
+        ));
+    }
+    remove_custom_provider_in(&super::plugins::config_dir()?, id)
+}
+
+fn remove_custom_provider_in(dir: &Path, id: &str) -> Result<(), super::plugins::PluginError> {
+    if !valid_custom_provider_id(id) {
+        return Err(super::plugins::PluginError::Setting(
+            "invalid custom provider id".into(),
+        ));
+    }
+    super::plugins::edit_file(dir, |_, file| {
+        let Some(Value::Object(providers)) = file.get_mut("providers") else {
+            return Ok(());
+        };
+        providers.remove(id);
+        if providers.is_empty() {
+            file.remove("providers");
+        }
+        Ok(())
+    })
+}
+
 fn user_providers_in(home: &Path) -> BTreeMap<String, ProviderConfig> {
     user_file(home).map(|file| file.providers).unwrap_or_default()
 }
@@ -205,5 +278,71 @@ mod local_server_tests {
         assert_eq!(read()["theme"], "dusk");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod custom_provider_tests {
+    use super::*;
+
+    fn config(name: &str) -> ProviderConfig {
+        ProviderConfig {
+            name: Some(name.into()),
+            base_url: Some("https://provider.example/v1".into()),
+            api_key_env: Some("CUSTOM_KEY".into()),
+            models: BTreeMap::from([(
+                "model-a".into(),
+                super::super::ProviderModel {
+                    name: Some("Model A".into()),
+                    context: 128_000,
+                    output: 16_000,
+                    images: true,
+                },
+            )]),
+            context_limit: None,
+        }
+    }
+
+    #[test]
+    fn custom_provider_crud_keeps_other_settings_and_supports_multiple_entries() {
+        let home = crate::platform::temp::test_run().join(format!("drift-custom-provider-{}", crate::random_hex(4)));
+        let dir = home.join(".config/drift");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(FILE),
+            r#"{ "model": { "provider": "ollama", "model": "a" }, "providers": { "ollama": { "name": "Ollama" } } }"#,
+        )
+        .unwrap();
+
+        set_custom_provider_in(&dir, "custom-first", &config("First")).unwrap();
+        set_custom_provider_in(&dir, "custom-second", &config("Second")).unwrap();
+        let after_add: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
+        assert_eq!(after_add["model"]["provider"], "ollama");
+        assert_eq!(after_add["model"]["model"], "a");
+        assert_eq!(after_add["providers"]["ollama"]["name"], "Ollama");
+        assert_eq!(
+            after_add["providers"]["custom-first"]["models"]["model-a"]["images"],
+            true
+        );
+        assert_eq!(after_add["providers"]["custom-second"]["name"], "Second");
+        let loaded = user_providers_in(&home);
+        assert_eq!(loaded.len(), 3, "both providers survive a fresh config read");
+        assert_eq!(loaded["custom-first"].models["model-a"].output, 16_000);
+
+        let mut changed = config("First updated");
+        changed.base_url = Some("http://127.0.0.1:9000/v1".into());
+        set_custom_provider_in(&dir, "custom-first", &changed).unwrap();
+        remove_custom_provider_in(&dir, "custom-second").unwrap();
+        let after_edit: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
+        assert_eq!(after_edit["providers"]["custom-first"]["name"], "First updated");
+        assert_eq!(
+            after_edit["providers"]["custom-first"]["baseUrl"],
+            "http://127.0.0.1:9000/v1"
+        );
+        assert!(after_edit["providers"].get("custom-second").is_none());
+        assert!(valid_custom_provider_id("custom-first"));
+        assert!(!valid_custom_provider_id("custom_First"));
+
+        let _ = std::fs::remove_dir_all(&home);
     }
 }
