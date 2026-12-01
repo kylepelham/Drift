@@ -91,6 +91,9 @@ let liveStarted = false;
 let liveError = "";
 const liveErrorListeners = new Set<(error: string) => void>();
 
+const bootstrapRetryCount = 8;
+const bootstrapRetryDelayMs = 125;
+
 function stored<T>(key: string, fallback: T): T {
     try {
         const value = localStorage.getItem(key);
@@ -217,9 +220,10 @@ export async function bootstrapMirror() {
     // The browser dev loop has no host to share state with: it keeps this window's own.
     if (!invoke && !remote) return void acceptMirrorSnapshot(localMirrorSnapshot(), true);
     if (!invoke) throw new Error(t("drift.host.bridgeUnavailable"));
+    const snapshotCommand = mirrorBootstrapCommand(remote);
     const snapshot = remote
-        ? await invoke<UiMirrorSnapshot>(mirrorBootstrapCommand(true))
-        : await invoke<UiMirrorSnapshot>(mirrorBootstrapCommand(false), { snapshot: localMirrorSnapshot() });
+        ? await invokeBootstrap<UiMirrorSnapshot>(invoke, snapshotCommand)
+        : await invokeBootstrap<UiMirrorSnapshot>(invoke, snapshotCommand, { snapshot: localMirrorSnapshot() });
     acceptMirrorSnapshot(snapshot, true);
 
     const savedTimeout = stored<unknown>("drift.shell.timeout", null);
@@ -230,12 +234,44 @@ export async function bootstrapMirror() {
         savedTimeout <= 86_400_000
             ? savedTimeout
             : null;
+    const timeoutCommand = shellTimeoutBootstrapCommand(remote);
     const policy = remote
-        ? await invoke<{ timeoutMs: number | null }>(shellTimeoutBootstrapCommand(true))
-        : await invoke<{ timeoutMs: number | null }>(shellTimeoutBootstrapCommand(false), {
+        ? await invokeBootstrap<{ timeoutMs: number | null }>(invoke, timeoutCommand)
+        : await invokeBootstrap<{ timeoutMs: number | null }>(invoke, timeoutCommand, {
               policy: { timeoutMs: localTimeout },
           });
     cacheValue("drift.shell.timeout", policy.timeoutMs);
+}
+
+async function invokeBootstrap<T>(
+    invoke: ReturnType<typeof backendInvoke>,
+    command: string,
+    args?: Record<string, unknown>,
+) {
+    if (!invoke) throw new Error(t("drift.host.bridgeUnavailable"));
+
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= bootstrapRetryCount; attempt += 1) {
+        try {
+            return await invoke<T>(command, args);
+        } catch (cause) {
+            lastError = cause;
+            if (!isTransientBootstrapError(cause) || attempt === bootstrapRetryCount) {
+                const message = cause instanceof Error ? cause.message : String(cause);
+                throw new Error(`${command}: ${message}`);
+            }
+            await new Promise((resolve) => setTimeout(resolve, bootstrapRetryDelayMs));
+        }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+function isTransientBootstrapError(cause: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return /database is locked|database is busy|temporarily unavailable|window not ready|failed to send message|channel closed/i.test(
+        message,
+    );
 }
 
 export function publishMirrorTheme(theme: MirrorTheme) {

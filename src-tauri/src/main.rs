@@ -85,7 +85,7 @@ fn apply_native_window_region(window: &tauri::WebviewWindow) {
     if width <= 0 || height <= 0 {
         return;
     }
-    let radius = (32.0 * scale).round().clamp(1.0, (width.min(height) / 2) as f64) as i32;
+    let radius = (48.0 * scale).round().clamp(1.0, (width.min(height) / 2) as f64) as i32;
 
     // SAFETY: The HWND belongs to this live Tauri window. These attributes are
     // scalar values whose lifetime only needs to cover each API call.
