@@ -326,6 +326,7 @@ export function McpManagement(props: { embedded?: boolean; onBundle?: (id: strin
                         pending={!!busy()}
                         onClose={() => setEditor(null)}
                         onSave={save}
+                        onReveal={(name, key) => engine.actions.mcpSavedValue(name, key)}
                     />
                 )}
             </Show>

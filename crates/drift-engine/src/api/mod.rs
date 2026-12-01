@@ -2,6 +2,7 @@
 
 mod agents;
 mod auth;
+pub use auth::Remote;
 mod browser;
 mod bundles;
 mod cors;
@@ -227,6 +228,7 @@ fn mcp_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(mcp::disconnect))
         .routes(routes!(mcp::set_enabled))
         .routes(routes!(mcp::sign_in, mcp::sign_out))
+        .routes(routes!(mcp::saved_value))
 }
 
 fn review_routes() -> OpenApiRouter<Arc<Engine>> {

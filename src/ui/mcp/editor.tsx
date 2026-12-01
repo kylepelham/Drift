@@ -27,6 +27,7 @@ export function McpEditor(props: {
     pending: boolean;
     onClose: () => void;
     onSave: (name: string, config: McpServerConfig, readOnlyTrusted: boolean) => Promise<void>;
+    onReveal: (name: string, key: string) => Promise<string>;
 }) {
     let dialog!: HTMLDivElement;
     const initialServer = untrack(() => props.server);
@@ -36,6 +37,16 @@ export function McpEditor(props: {
     const [error, setError] = createSignal("");
     const [submitting, setSubmitting] = createSignal(false);
     onMount(() => onCleanup(activateModal(dialog, props.onClose)));
+
+    /** A saved value is fetched only when its eye is pressed, under the name it was saved with. */
+    const reveal = async (key: string) => {
+        if (!initialServer) return;
+        try {
+            return await props.onReveal(initialServer.name, key);
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : String(failure));
+        }
+    };
 
     const save = async () => {
         if (submitting() || props.pending) return;
@@ -105,7 +116,7 @@ export function McpEditor(props: {
                             </div>
                         </Field>
                         <Show when={form().type === "stdio"}>
-                            <LocalFields form={form()} setForm={setForm} />
+                            <LocalFields form={form()} setForm={setForm} reveal={reveal} />
                         </Show>
                         <Show when={form().type !== "stdio"}>
                             <Field label={t("drift.mcp.form.transport")} required>
@@ -138,6 +149,7 @@ export function McpEditor(props: {
                                 label={t("drift.mcp.form.headers")}
                                 pairs={form().headers}
                                 onChange={(headers) => setForm((value) => ({ ...value, headers }))}
+                                reveal={reveal}
                             />
                             <div class="rounded-md border border-edge/70 px-3 py-2">
                                 <div class="text-[0.78rem] font-medium text-ink">{t("drift.mcp.form.app")}</div>
@@ -224,7 +236,11 @@ export function McpEditor(props: {
     );
 }
 
-function LocalFields(props: { form: McpFormState; setForm: Setter<McpFormState> }) {
+function LocalFields(props: {
+    form: McpFormState;
+    setForm: Setter<McpFormState>;
+    reveal: (key: string) => Promise<string | undefined>;
+}) {
     return (
         <div class="space-y-4">
             <Field label={t("drift.mcp.form.command")} required>
@@ -274,6 +290,7 @@ function LocalFields(props: { form: McpFormState; setForm: Setter<McpFormState> 
                 label={t("drift.mcp.form.environment")}
                 pairs={props.form.environment}
                 onChange={(environment) => props.setForm((value) => ({ ...value, environment }))}
+                reveal={props.reveal}
             />
             <Field label={t("drift.mcp.form.cwd")}>
                 <TextInput
@@ -288,7 +305,12 @@ function LocalFields(props: { form: McpFormState; setForm: Setter<McpFormState> 
     );
 }
 
-function PairFields(props: { label: string; pairs: McpPair[]; onChange: (pairs: McpPair[]) => void }) {
+function PairFields(props: {
+    label: string;
+    pairs: McpPair[];
+    onChange: (pairs: McpPair[]) => void;
+    reveal: (key: string) => Promise<string | undefined>;
+}) {
     // Rows are kept by position, so a removal moves another pair under a row whose value may be shown.
     const [removals, setRemovals] = createSignal(0);
     return (
@@ -304,10 +326,11 @@ function PairFields(props: { label: string; pairs: McpPair[]; onChange: (pairs: 
                                 placeholder="NAME"
                                 mono
                             />
-                            {/* Values are often keys or tokens: masked while typed, and a saved one is never shown at all. */}
+                            {/* Values are often keys or tokens: masked, and a saved one is fetched only when its eye is pressed. */}
                             <SecretInput
                                 value={pair().value}
                                 onInput={(value) => props.onChange(updatePair(props.pairs, index, { value }))}
+                                reveal={pair().saved && !pair().value ? () => props.reveal(pair().key) : undefined}
                                 label={t("drift.mcp.form.value")}
                                 placeholder={pair().saved ? t("drift.mcp.form.savedValue") : undefined}
                                 hideOn={removals()}
@@ -371,10 +394,11 @@ function TextInput(props: {
     );
 }
 
-/** A masked value with an eye to show it while it is typed, to check it; a saved value is never sent back, so it stays empty. */
+/** A masked value with an eye to show it; `reveal` fetches a saved one into the field the first time. */
 function SecretInput(props: {
     value: string;
     onInput: (value: string) => void;
+    reveal?: () => Promise<string | undefined>;
     label: string;
     placeholder?: string;
     /** Hides the value again whenever it changes. */
@@ -390,6 +414,14 @@ function SecretInput(props: {
         ),
     );
     const toggle = () => (shown() ? t("drift.mcp.form.hideValue") : t("drift.mcp.form.showValue"));
+    const toggleShown = async () => {
+        if (!shown() && props.reveal) {
+            const saved = await props.reveal();
+            if (saved === undefined) return;
+            props.onInput(saved);
+        }
+        setShown(!shown());
+    };
 
     return (
         <div class="relative w-full min-w-0">
@@ -408,7 +440,7 @@ function SecretInput(props: {
                 title={toggle()}
                 aria-label={toggle()}
                 aria-pressed={shown()}
-                onClick={() => setShown(!shown())}
+                onClick={() => void toggleShown()}
             >
                 <Show when={shown()} fallback={<IconEye class="size-3.5" />}>
                     <IconEyeOff class="size-3.5" />

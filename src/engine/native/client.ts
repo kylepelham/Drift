@@ -311,6 +311,8 @@ export function createClient(target: Target) {
             request<Json<"disconnectMcpServer", 200>>("POST", `/mcp/${name}/disconnect${inWorkspace(workspace)}`),
         signInMcpServer: (name: string) => request<Json<"signInMcpServer", 200>>("POST", `/mcp/${name}/signin`),
         signOutMcpServer: (name: string) => request<Json<"signOutMcpServer", 200>>("DELETE", `/mcp/${name}/signin`),
+        mcpSavedValue: (name: string, key: string) =>
+            request<Json<"mcpSavedValue", 200>>("GET", `/mcp/${name}/values/${encodeURIComponent(key)}`),
         setMcpServerEnabled: (name: string, enabled: boolean, workspace?: string) =>
             request<Json<"setMcpServerEnabled", 200>>("PUT", `/mcp/${name}/enabled${inWorkspace(workspace)}`, {
                 enabled,

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -9,7 +9,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::error::ApiError;
 use crate::Engine;
 use crate::event::Event;
-use crate::mcp::{ServerConfigInput, ServerRow, ServerStatus};
+use crate::mcp::{ServerConfig, ServerConfigInput, ServerRow, ServerStatus};
 use crate::store::Renamed;
 
 #[derive(Deserialize, ToSchema)]
@@ -128,6 +128,38 @@ pub(super) async fn rename(
 pub(super) struct SignInPage {
     /// Open this in the browser; when the browser comes back, the server connects signed in.
     pub url: String,
+}
+
+#[derive(serde::Serialize, ToSchema)]
+pub(super) struct SavedValue {
+    pub value: String,
+}
+
+/// One saved env value of a local server, or header of a remote one, for its owner to check it. 403 for a
+/// request forwarded from a paired device.
+#[utoipa::path(get, path = "/mcp/{name}/values/{key}", operation_id = "mcpSavedValue", responses((status = 200, body = SavedValue), (status = 403), (status = 404)))]
+pub(super) async fn saved_value(
+    State(engine): State<Arc<Engine>>,
+    Path((name, key)): Path<(String, String)>,
+    remote: Option<Extension<super::Remote>>,
+) -> Result<Json<SavedValue>, ApiError> {
+    if remote.is_some() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "local_only",
+            "saved values are shown only on the computer Drift runs on",
+        ));
+    }
+    let row = engine
+        .store
+        .mcp_server(&name)?
+        .ok_or_else(|| ApiError::not_found("mcp server"))?;
+    let saved = match &row.config {
+        ServerConfig::Stdio { env, .. } => env,
+        ServerConfig::Http { headers, .. } | ServerConfig::Sse { headers, .. } => headers,
+    };
+    let value = saved.get(&key).ok_or_else(|| ApiError::not_found("saved value"))?;
+    Ok(Json(SavedValue { value: value.clone() }))
 }
 
 /// Starts signing in to a remote server that requires OAuth.

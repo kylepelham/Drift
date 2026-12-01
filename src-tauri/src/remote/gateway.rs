@@ -258,7 +258,7 @@ pub(super) fn static_path(path: &str) -> Option<&str> {
 
 /// Serves the native engine under /engine after the gateway strips the mount prefix and authenticates the device.
 /// Adds the engine token inside the gateway only; remote devices never receive it.
-/// Leases sockets to device credentials so signing out closes them.
+/// Leases sockets to device credentials so signing out closes them, and marks every request as remote.
 async fn native_engine(
     State(app): State<tauri::AppHandle>,
     Extension(mut auth): Extension<watch::Receiver<u64>>,
@@ -270,6 +270,7 @@ async fn native_engine(
     };
     request.headers_mut().insert(header::AUTHORIZATION, bearer);
     request.headers_mut().remove(header::COOKIE);
+    request.extensions_mut().insert(drift_engine::api::Remote);
     let router = ENGINE_ROUTER.get_or_init(|| drift_engine::api::router(engine)).clone();
 
     // Lease upgraded sockets to the device credentials so sign-out closes them too.

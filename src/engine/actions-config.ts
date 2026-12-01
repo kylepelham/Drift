@@ -409,5 +409,7 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         /** The page to open in the browser; the server connects by itself once the user comes back. */
         mcpSignIn: async (name: string) => (await requireClient().signInMcpServer(name)).url,
         mcpSignOut: (name: string) => mcpChange(() => requireClient().signOutMcpServer(name)),
+        /** A saved env or header value, shown only on the computer Drift runs on. */
+        mcpSavedValue: async (name: string, key: string) => (await requireClient().mcpSavedValue(name, key)).value,
     };
 }

@@ -4023,11 +4023,13 @@ engine's start is what 1.3 waited on.
   instead) and holds at most 64 KB. The shared rules follow it; Settings does not show them. A
   conversation picks up a change when it next builds its system prompt, at its next turn. The
   shell's old `family:*` overrides, written for the opencode plugins, are not read.
-- MCP env and header values are secrets: they go into the engine and never come out. `/mcp`
-  and `mcp.updated` carry a `ServerView` with the names only. A
-  save sends a `ServerConfigInput` in which a `null` value keeps the one saved under that name
-  (400 `secret` when nothing is saved under it), so the editor shows saved values as empty
-  masked fields and never holds one. Adding uses `?create=true` and is 409 `taken` rather than
+- MCP env and header values are secrets. `/mcp` and `mcp.updated` carry a `ServerView` with the
+  names only. A save sends a `ServerConfigInput` in which a `null` value keeps the one saved under
+  that name (400 `secret` when nothing is saved under it), so the editor shows saved values as
+  empty masked fields. Its eye fetches one, `GET /mcp/{name}/values/{key}` (404 for an unknown
+  server or name), into the field. The remote gateway marks every request it forwards with the
+  `api::Remote` extension, and that route answers those 403 `local_only`, so a paired device never
+  reads a saved value. Adding uses `?create=true` and is 409 `taken` rather than
   replacing a server of that name. Renaming is `POST /mcp/{name}/rename {to}`: one store step
   under the lifecycle lock that keeps secrets, closes the old name's slot as a remove would (its
   tools are named after it), and is 409 `taken` if the new name exists. The config's hash (which

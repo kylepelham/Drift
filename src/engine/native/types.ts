@@ -456,6 +456,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/{name}/values/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One saved env value of a local server, or header of a remote one, for its owner to check it. 403 for a
+         *     request forwarded from a paired device.
+         */
+        get: operations["mcpSavedValue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permission-rules": {
         parameters: {
             query?: never;
@@ -3528,6 +3548,9 @@ export interface components {
             kind: string;
             pattern: string;
         };
+        SavedValue: {
+            value: string;
+        };
         SearchKey: {
             key: string;
             /** @description A built-in provider's id. */
@@ -5047,6 +5070,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServerStatus"];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mcpSavedValue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedValue"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

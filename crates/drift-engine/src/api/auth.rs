@@ -8,6 +8,11 @@ use serde::Deserialize;
 
 use crate::Engine;
 
+/// Set by a host on every request it forwards from another device (the remote gateway); routes that show
+/// a saved secret refuse those, so a paired device can use the secrets but never read them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Remote;
+
 #[derive(Deserialize)]
 pub(super) struct TokenQuery {
     token: Option<String>,

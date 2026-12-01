@@ -157,3 +157,42 @@ async fn mcp_secrets_go_in_but_never_out_and_no_save_or_rename_replaces_another_
         "the secret moves with it"
     );
 }
+
+#[tokio::test]
+async fn a_saved_value_is_shown_on_this_computer_but_not_to_a_paired_device() {
+    let harness = harness().await;
+    let config = ServerConfig::Stdio {
+        command: "node".into(),
+        args: Vec::new(),
+        env: [("TOKEN".to_string(), "s3cret".to_string())].into(),
+        cwd: None,
+        timeout_seconds: None,
+    };
+    harness.engine.store.save_mcp_server("vault", &config).unwrap();
+
+    let shown = json_response(harness.get("/mcp/vault/values/TOKEN")).await;
+    assert_eq!(shown["value"], "s3cret");
+    assert_eq!(response_status(harness.get("/mcp/vault/values/OTHER")).await, 404);
+    assert_eq!(response_status(harness.get("/mcp/missing/values/TOKEN")).await, 404);
+
+    let router = crate::api::router(harness.engine.clone()).layer(axum::middleware::from_fn(
+        |mut request: axum::extract::Request, next: axum::middleware::Next| {
+            request.extensions_mut().insert(crate::api::Remote);
+            next.run(request)
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let forwarded = harness
+        .http
+        .get(format!("http://{address}/mcp/vault/values/TOKEN"))
+        .bearer_auth(&harness.engine.token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forwarded.status(), 403);
+    assert!(!forwarded.text().await.unwrap().contains("s3cret"));
+}

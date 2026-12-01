@@ -13,9 +13,10 @@ a remote device see the same servers.
   endpoint must be on the configured URL's origin, since posts carry its credentials. A remote server
   that answers in the 2026-07-28 stateless protocol is found by probing; the handshake is the
   fallback. Each row shows the transport and, once connected, the protocol version and mode.
-- Environment variable and header values are secrets. They go into the engine and never come
-  out: the API and its events carry the names only, and a save that sends a name without a
-  value keeps the saved one.
+- Environment variable and header values are secrets. The list and its events carry the names
+  only, and a save that sends a name without a value keeps the saved one. The eye beside a saved
+  value fetches that one value (`GET /mcp/{name}/values/{key}`) into the field, on the computer
+  Drift runs on only: a paired device gets 403, so it can use a server's secrets but never read them.
 - A remote server that asks for OAuth is signed in from its row; the token is kept in the
   operating system's credential store and renewed by the engine. A pre-registered OAuth app
   (client id, secret, scopes) can be set in the server's edit sheet.
