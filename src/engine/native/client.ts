@@ -36,6 +36,9 @@ export type McpServerConfigView = components["schemas"]["ServerConfigView"];
 /** Where a local server listens and the largest window its models run with. */
 export type LocalServer = components["schemas"]["LocalServer"];
 export type LocalServerInput = components["schemas"]["LocalServerInput"];
+export type CustomProviderModel = components["schemas"]["ProviderModel"];
+export type CustomProvider = components["schemas"]["CustomProvider"];
+export type CustomProviderInput = components["schemas"]["CustomProviderInput"];
 export type Review = components["schemas"]["Review"];
 export type ReviewFile = components["schemas"]["ReviewFile"];
 export type ReviewRefs = components["schemas"]["ReviewRefs"];
@@ -184,8 +187,13 @@ export function createClient(target: Target) {
                 "GET",
                 `/skills${workspaceId ? `?${new URLSearchParams({ workspace: workspaceId })}` : ""}`,
             ),
-        setSkillEnabled: (path: string, enabled: boolean, workspace?: string) =>
-            request<Json<"setSkillEnabled", 200>>("PUT", "/skills/enabled", { path, enabled, workspace }),
+        setSkillEnabled: (path: string, enabled: boolean, workspace?: string, explicitOnly?: boolean) =>
+            request<Json<"setSkillEnabled", 200>>("PUT", "/skills/enabled", {
+                path,
+                enabled,
+                workspace,
+                explicitOnly,
+            }),
         skillPacks: () => request<Json<"listSkillPacks", 200>>("GET", "/skills/packs"),
         installSkillPack: (body: components["schemas"]["InstallPack"]) =>
             request<Json<"installSkillPack", 200>>("POST", "/skills/packs", body),
@@ -245,15 +253,16 @@ export function createClient(target: Target) {
         abort: (id: string, only?: "turn") =>
             request<Json<"abortTurn", 200>>("POST", `/sessions/${id}/abort${query({ only })}`),
         providers: () => request<Json<"listProviders", 200>>("GET", "/providers"),
+        customProviders: () => request<Json<"listCustomProviders", 200>>("GET", "/providers/custom"),
+        saveCustomProvider: (id: string, input: CustomProviderInput) =>
+            request<Json<"saveCustomProvider", 200>>("PUT", `/providers/custom/${encodeURIComponent(id)}`, input),
+        removeCustomProvider: (id: string) =>
+            request<Json<"removeCustomProvider", 204>>("DELETE", `/providers/custom/${encodeURIComponent(id)}`),
         setProviderKey: (id: string, key: string) => request<void>("PUT", `/providers/${id}/key`, { key }),
         removeProviderCredentials: (id: string) => request<void>("DELETE", `/providers/${id}/credentials`),
         localServer: (id: string) => request<Json<"getLocalServer", 200>>("GET", `/providers/${id}/server`),
         setLocalServer: (id: string, input: LocalServerInput) =>
             request<Json<"setLocalServer", 200>>("PUT", `/providers/${id}/server`, input),
-        startOAuth: (id: string, mode: "max" | "console" | "chatgpt" | "supergrok") =>
-            request<Json<"startOAuth", 200>>("POST", `/providers/${id}/oauth`, { mode }),
-        finishOAuth: (id: string, input: string, state?: string) =>
-            request<void>("POST", `/providers/${id}/oauth/callback`, { input, state }),
         reorderProviderAccounts: (id: string, order: string[]) =>
             request<void>("PUT", `/providers/${id}/accounts`, { order }),
         changeProviderAccount: (

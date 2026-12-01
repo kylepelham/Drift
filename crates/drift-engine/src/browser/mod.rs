@@ -106,7 +106,7 @@ impl Default for BrowserSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            engine: Kind::Chrome,
+            engine: installed().unwrap_or_default(),
             storage: Storage::Isolated,
             window: Window::Hidden,
         }
@@ -208,11 +208,13 @@ pub(crate) fn with_scheme(url: &str) -> String {
     }
 }
 
-/// The first of Chrome and Edge this machine has.
+/// The first installed Chromium browser.
 pub fn installed() -> Option<Kind> {
-    [Kind::Chrome, Kind::Edge]
-        .into_iter()
-        .find(|kind| engines::executable(*kind).is_some())
+    installed_preference([Kind::Chrome, Kind::Edge], |kind| engines::executable(kind).is_some())
+}
+
+fn installed_preference<const N: usize>(preference: [Kind; N], available: impl Fn(Kind) -> bool) -> Option<Kind> {
+    preference.into_iter().find(|kind| available(*kind))
 }
 
 /// IE mode follows the machine's site list when a group policy sets one up and the first address is one it names
@@ -490,8 +492,11 @@ impl Engine {
         Ok(Plan { spec, notes, site_list })
     }
 
-    /// The engine asked for when it can run here; Chrome and Edge stand in for each other.
+    /// The engine asked for when it can run here. Chromium browsers stand in for one another.
     async fn available_kind(&self, wanted: Kind, notes: &mut Vec<String>) -> Result<Kind, String> {
+        if wanted == Kind::Firefox {
+            return Err("Firefox is not supported by Drift's integrated browser.".into());
+        }
         let missing = match engines::ensure(self, wanted).await {
             Ok(()) => return Ok(wanted),
             Err(missing) => missing,
@@ -505,16 +510,16 @@ impl Engine {
         } else {
             Kind::Chrome
         };
-        if self.browser_program(other).is_none() {
-            return Err("Neither Chrome nor Edge is installed, so there is no browser to open.".into());
+        if self.browser_program(other).is_some() {
+            notes.push(format!(
+                "{} is not installed, so this browser is {}.",
+                wanted.label(),
+                other.label()
+            ));
+            return Ok(other);
         }
-        notes.push(format!(
-            "{} is not installed, so this browser is {}.",
-            wanted.label(),
-            other.label()
-        ));
 
-        Ok(other)
+        Err("Neither Chrome nor Edge is installed, so there is no Chromium browser to open.".into())
     }
 
     /// IE mode's profile belongs to its driver. A shared profile in use by another conversation cannot open twice,
@@ -605,6 +610,19 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_selection_prefers_chromium() {
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge], |_| true),
+            Some(Kind::Chrome)
+        );
+        assert_eq!(
+            installed_preference([Kind::Chrome, Kind::Edge], |kind| kind == Kind::Edge),
+            Some(Kind::Edge)
+        );
+        assert_eq!(installed_preference([Kind::Chrome, Kind::Edge], |_| false), None);
+    }
 
     #[test]
     fn a_bare_address_gets_a_scheme() {

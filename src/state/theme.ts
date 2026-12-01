@@ -45,7 +45,7 @@ export function migratedTheme(name: string, accent: string): [ThemeName, string]
     return [base, accent || implied];
 }
 
-const [theme, setThemeValue] = persisted<ThemeName>("drift.theme", "drift-charcoal");
+const [theme, setThemeValue] = persisted<ThemeName>("drift.theme", "drift-light");
 const [accent, setAccentValue] = persisted<string>("drift.theme.accent", "");
 const [corners, setCornersValue] = persisted<CornerStyle>("drift.theme.corners", "");
 const [uiFont, setUiFontValue] = persisted("drift.theme.uiFont", "");

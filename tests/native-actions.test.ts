@@ -538,32 +538,13 @@ test("/compact asks the engine to compact on the composer's model and reports a 
     expect(await h.actions.setAutoCompact(false)).toEqual({ autoCompact: false });
 });
 
-test("a sign-in hands the panel its device code and no English text, so the panel words it in the user's language", async () => {
-    const h = harness({
-        startOAuth: (id: string) =>
-            Promise.resolve(
-                id === "xai"
-                    ? {
-                          url: "https://accounts.x.ai/device?code=WXYZ-9876",
-                          state: "s",
-                          method: "auto",
-                          userCode: "WXYZ-9876",
-                      }
-                    : { url: "https://claude.ai/oauth", state: "s", method: "code" },
-            ),
-    } as Partial<Client>);
-    expect(await h.actions.providerAuthorize("xai", 0)).toEqual({
-        url: "https://accounts.x.ai/device?code=WXYZ-9876",
-        method: "auto",
-        instructions: "",
-        code: "WXYZ-9876",
-    });
-    expect(await h.actions.providerAuthorize("anthropic", 0)).toEqual({
-        url: "https://claude.ai/oauth",
-        method: "code",
-        instructions: "",
-        code: undefined,
-    });
+test("saving a provider API key refreshes the local provider catalog", async () => {
+    const h = harness();
+    expect(await h.actions.setProviderKey("openai", "sk-local-test")).toEqual({ ok: true, connected: false });
+    expect(h.calls.filter((call) => call.method === "setProviderKey")).toEqual([
+        { method: "setProviderKey", args: ["openai", "sk-local-test"] },
+    ]);
+    expect(h.calls.filter((call) => call.method === "providers")).toHaveLength(1);
 });
 
 test("a removed workspace's purge completes only once the engine holds none of its conversations", async () => {

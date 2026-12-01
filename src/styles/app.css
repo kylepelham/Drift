@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./mobile.css";
+@import "./workspace.css";
 
 @theme inline {
     --color-bg: var(--bg);
@@ -23,7 +24,7 @@
 
 /* The default base. Fonts and code sizes live here so every theme shares them. */
 :root {
-    --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --ui-font: "DM Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --code-font: "Cascadia Code", Consolas, ui-monospace, monospace;
     --code-size: 13px;
     --code-tab-size: 4;
@@ -395,6 +396,7 @@ body,
     min-height: 0;
     overflow: hidden;
     overscroll-behavior: none;
+    background: transparent;
 }
 
 html[data-runtime="remote"],
@@ -405,7 +407,7 @@ html[data-runtime="remote"] #root {
 
 body {
     font-family: var(--font-sans);
-    background: var(--bg);
+    background: transparent;
     color: var(--ink);
     overflow: hidden;
     user-select: none;
@@ -644,6 +646,29 @@ textarea {
     --text-lg: calc(1.125rem * var(--settings-scale, 1));
     --text-2xl: calc(1.5rem * var(--settings-scale, 1));
     --text-3xl: calc(1.875rem * var(--settings-scale, 1));
+}
+
+.settings-dialog {
+    box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
+}
+
+.drift-confirm-dialog {
+    border-radius: 18px;
+    animation: studio-dialog-enter 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.settings-modal-layer {
+    inset: 0;
+    padding: 1.5rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: rgb(0 0 0 / 50%);
+}
+
+.settings-modal-layer > .settings-dialog {
+    width: min(76rem, calc(100vw - 3rem));
+    height: min(56rem, calc(100vh - 3rem));
+    flex: 0 0 auto;
 }
 
 /* Icons grow from their centre, so a larger one never moves the button around it. */
@@ -1225,7 +1250,35 @@ textarea {
 }
 
 .chat-header .window-controls {
-    margin-inline-end: -1rem;
+    gap: 3px;
+    margin-inline-end: 4px;
+    padding-block: 4px;
+}
+
+.chat-header .window-controls > div {
+    align-items: center;
+    gap: 3px;
+}
+
+.chat-header .window-controls [data-window-action] {
+    width: 32px;
+    height: 30px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--ink-muted);
+}
+
+.chat-header .window-controls [data-window-action="minimize"]:hover,
+.chat-header .window-controls [data-window-action="maximize"]:hover {
+    border-color: var(--edge);
+    background: var(--raised);
+    color: var(--ink);
+}
+
+.chat-header .window-controls [data-window-action="close"]:hover {
+    border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+    color: var(--danger);
 }
 
 .composer-box {
@@ -1248,6 +1301,336 @@ textarea {
 .thinking-indicator[data-tint="accent"],
 .thinking-indicator[data-tint="spectrum"] {
     --thinking-color: var(--accent);
+}
+
+/* Native window and its inset panels share one concentric radius system. */
+html[data-runtime="desktop"],
+html[data-runtime="desktop"] body,
+html[data-runtime="desktop"] #root {
+    background: transparent;
+    overflow: hidden;
+}
+
+:root[data-runtime="desktop"] .app-shell {
+    --native-shell-radius: 32px;
+    --native-shell-inset: 10px;
+    --native-panel-radius: 22px;
+    box-sizing: border-box;
+    gap: var(--native-shell-inset);
+    padding: var(--native-shell-inset);
+    border-radius: var(--native-shell-radius);
+    background: var(--bg);
+    overflow: hidden;
+    transition:
+        background-color 160ms ease,
+        border-color 160ms ease;
+}
+
+:root[data-runtime="desktop"] .app-shell .workspace-layout {
+    gap: 10px;
+    padding: 0;
+}
+
+:root[data-runtime="desktop"] .app-shell .workspace-main {
+    min-width: 0;
+    border-radius: var(--native-panel-radius);
+}
+
+:root[data-runtime="desktop"] .app-shell .app-sidebar {
+    overflow: hidden;
+    flex: 0 0 var(--sidebar-expanded-width, 16rem);
+    width: var(--sidebar-expanded-width, 16rem);
+    min-width: 0;
+    border: 1px solid var(--edge);
+    border-radius: var(--native-panel-radius);
+    transition:
+        flex-basis 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
+        width 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
+        opacity 160ms ease,
+        border-color 160ms ease;
+}
+
+:root[data-runtime="desktop"] .app-shell .app-sidebar.sidebar-collapsed {
+    flex-basis: 0 !important;
+    width: 0 !important;
+    min-width: 0;
+    padding: 0;
+    border-width: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+:root[data-runtime="desktop"] .app-shell .app-sidebar:not(.sidebar-collapsed) {
+    flex-basis: var(--sidebar-expanded-width, 16rem);
+    width: var(--sidebar-expanded-width, 16rem);
+}
+
+.settings-content[data-section-changing="true"] {
+    animation: settings-section-change 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes settings-section-change {
+    from {
+        opacity: 0.35;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root[data-runtime="desktop"] .app-shell .app-sidebar {
+        transition-duration: 1ms;
+    }
+
+    .settings-content[data-section-changing="true"] {
+        animation-duration: 1ms;
+    }
+}
+
+.sidebar-toggle-button {
+    display: inline-flex;
+}
+
+:root[data-runtime="desktop"] .chat-header .window-controls {
+    margin-inline-end: 2px;
+}
+
+@media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
+    :root[data-runtime="desktop"] .app-shell {
+        --native-shell-radius: 26px;
+        --native-shell-inset: 8px;
+        --native-panel-radius: 18px;
+        gap: 0.5rem;
+        padding: 0.5rem;
+        border-radius: var(--native-shell-radius);
+    }
+
+    :root[data-runtime="desktop"] .app-shell .app-sidebar {
+        border-radius: 0 var(--native-panel-radius) var(--native-panel-radius) 0;
+    }
+
+    :root[data-runtime="desktop"] .app-shell .workspace-main {
+        border-radius: var(--native-panel-radius);
+    }
+
+    .sidebar-toggle-button {
+        display: none;
+    }
+}
+
+:root[data-theme="drift-studio"] {
+    --studio-radius-xs: 8px;
+    --studio-radius-sm: 10px;
+    --studio-radius-md: 14px;
+    --studio-radius-lg: 18px;
+    --studio-radius-xl: 24px;
+}
+
+:root[data-theme="drift-studio"] .workspace-main {
+    overflow: hidden;
+    border-radius: var(--studio-radius-xl);
+    animation: studio-panel-enter 420ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .app-shell .app-sidebar {
+    animation: studio-sidebar-enter 360ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .app-sidebar [data-workspace] > .group,
+:root[data-theme="drift-studio"] .sidebar-add-workspace {
+    border-radius: var(--studio-radius-md);
+}
+
+:root[data-theme="drift-studio"] .app-sidebar [data-sidebar-row="thread"] {
+    border-radius: var(--studio-radius-sm);
+}
+
+:root[data-theme="drift-studio"] .workspace-main .chat-header {
+    border-radius: var(--studio-radius-xl) var(--studio-radius-xl) 0 0;
+    animation: studio-content-enter 400ms 40ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-main .workspace-welcome {
+    animation: studio-content-enter 420ms 70ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-main .workspace-welcome-brand.fade-up {
+    animation: studio-fade-slide 360ms 100ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-main .workspace-welcome > .fade-up {
+    animation: studio-fade-slide 420ms 150ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-main .workspace-actions.fade-up {
+    animation: studio-fade-slide 420ms 230ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-action-card {
+    border-radius: var(--studio-radius-lg);
+    animation: studio-card-enter 440ms 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    transform-origin: 50% 100%;
+}
+
+:root[data-theme="drift-studio"] .workspace-action-card:nth-child(2) {
+    animation-delay: 320ms;
+}
+:root[data-theme="drift-studio"] .workspace-action-card:nth-child(3) {
+    animation-delay: 380ms;
+}
+
+:root[data-theme="drift-studio"] .workspace-action-card .workspace-action-icon {
+    border-radius: var(--studio-radius-md);
+}
+
+:root[data-theme="drift-studio"] .workspace-main .composer-dock {
+    animation: studio-content-enter 420ms 140ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .workspace-main .composer-box {
+    border-radius: var(--studio-radius-lg);
+}
+
+:root[data-theme="drift-studio"] .workspace-main .composer-submit,
+:root[data-theme="drift-studio"] .workspace-main .composer-options .picker-trigger {
+    border-radius: var(--studio-radius-sm);
+}
+
+:root[data-theme="drift-studio"] .settings-dialog {
+    overflow: hidden;
+    border-radius: var(--studio-radius-xl);
+    box-shadow: 0 20px 52px rgb(0 0 0 / 18%);
+    animation: studio-dialog-enter 300ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .settings-dialog .settings-nav button {
+    border-radius: var(--studio-radius-sm);
+}
+
+:root[data-theme="drift-studio"] .settings-group-card,
+:root[data-theme="drift-studio"] .custom-providers-section {
+    border-radius: var(--studio-radius-lg);
+    animation: studio-card-enter 320ms 80ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+:root[data-theme="drift-studio"] .custom-provider-card,
+:root[data-theme="drift-studio"] .custom-provider-form,
+:root[data-theme="drift-studio"] .tool-card,
+:root[data-theme="drift-studio"] .dock-card,
+:root[data-theme="drift-studio"] .workspace-main .composer-layer-card,
+:root[data-theme="drift-studio"] .workspace-main .user-message-card {
+    border-radius: var(--studio-radius-md);
+}
+
+:root[data-theme="drift-studio"] .app-shell button,
+:root[data-theme="drift-studio"] .app-shell [role="button"],
+:root[data-theme="drift-studio"] .app-shell input,
+:root[data-theme="drift-studio"] .app-shell select,
+:root[data-theme="drift-studio"] .app-shell textarea {
+    transition:
+        background-color 160ms ease,
+        border-color 180ms ease,
+        box-shadow 180ms ease,
+        color 160ms ease,
+        opacity 160ms ease,
+        transform 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+:root[data-theme="drift-studio"] .app-shell button:active:not(:disabled),
+:root[data-theme="drift-studio"] .app-shell [role="button"]:active {
+    transform: translateY(1px) scale(0.985);
+}
+
+@keyframes studio-panel-enter {
+    from {
+        opacity: 0;
+        transform: translateX(8px) scale(0.995);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-sidebar-enter {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-content-enter {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-fade-slide {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-card-enter {
+    from {
+        opacity: 0;
+        transform: translateY(9px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-dialog-enter {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
+    :root[data-theme="drift-studio"] .workspace-main {
+        border-radius: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root[data-theme="drift-studio"] .workspace-main,
+    :root[data-theme="drift-studio"] .app-shell .app-sidebar,
+    :root[data-theme="drift-studio"] .workspace-welcome,
+    :root[data-theme="drift-studio"] .workspace-welcome-brand,
+    :root[data-theme="drift-studio"] .workspace-welcome-heading,
+    :root[data-theme="drift-studio"] .workspace-welcome-description,
+    :root[data-theme="drift-studio"] .workspace-actions,
+    :root[data-theme="drift-studio"] .workspace-action-card,
+    :root[data-theme="drift-studio"] .workspace-main .composer-dock,
+    :root[data-theme="drift-studio"] .settings-dialog,
+    :root[data-theme="drift-studio"] .settings-group-card,
+    :root[data-theme="drift-studio"] .custom-providers-section {
+        animation: none !important;
+    }
 }
 
 /* Spectrum turns the accent's hue, keeping its lightness, with a floor on chroma so a grey accent still has colour. */

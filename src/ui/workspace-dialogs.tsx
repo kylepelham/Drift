@@ -2,11 +2,14 @@ import { createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { removeWorkspace, updateWorkspace } from "../state/workspaces";
 import { activateModal, closeOnBackdropPointerDown } from "./modal";
 import { workspaceInitials } from "./workspace-presentation";
+import { selectedSession, selectSession } from "../state/selection";
 import { fixedMenuPosition } from "../state/zoom";
 import { normalizeDir } from "../engine/store";
 import { MenuSurface } from "./menu-surface";
 import { Portal } from "solid-js/web";
 import { t } from "../state/i18n";
+import { useEngine } from "../engine";
+import { IconTrash } from "./icons";
 
 import type { Workspace } from "../state/store";
 
@@ -99,6 +102,7 @@ export function SessionMenu(props: {
     onBackup: () => void;
     onFork: () => void;
     onArchive: () => void;
+    onDelete: () => void;
     onClose: () => void;
 }) {
     const [choosing, setChoosing] = createSignal(false);
@@ -111,7 +115,7 @@ export function SessionMenu(props: {
                 (!source || normalizeDir(workspace.path) !== normalizeDir(source.path)),
         );
     };
-    const height = () => (choosing() ? Math.min(320, 84 + Math.max(1, targets().length) * 36) : 84);
+    const height = () => (choosing() ? Math.min(320, 128 + Math.max(1, targets().length) * 36) : 120);
     const position = () => fixedMenuPosition(props.state.x, props.state.y, 212, height());
 
     return (
@@ -143,6 +147,14 @@ export function SessionMenu(props: {
                     }}
                 />
             </div>
+            <MenuItem
+                label={t("drift.thread.delete")}
+                danger
+                onClick={() => {
+                    props.onDelete();
+                    props.onClose();
+                }}
+            />
             <Show when={choosing()}>
                 <div class="my-1 border-t border-edge" />
                 <For each={targets()}>
@@ -161,6 +173,83 @@ export function SessionMenu(props: {
                 </Show>
             </Show>
         </MenuSurface>
+    );
+}
+
+/** Confirmation for permanent chat deletion, opened from the row context menu. */
+export function DeleteSessionModal(props: { sessionId: string; title: string; onClose: () => void }) {
+    const engine = useEngine();
+    let dialog!: HTMLDivElement;
+    const [deleting, setDeleting] = createSignal(false);
+    const [failed, setFailed] = createSignal(false);
+
+    onMount(() => onCleanup(activateModal(dialog, props.onClose)));
+
+    async function remove() {
+        if (deleting()) return;
+        setDeleting(true);
+        setFailed(false);
+        const deleted = await engine.actions.purgeSession(props.sessionId);
+        if (!deleted) {
+            setDeleting(false);
+            setFailed(true);
+            return;
+        }
+        if (selectedSession() === props.sessionId) selectSession(null);
+        props.onClose();
+    }
+
+    return (
+        <Portal>
+            <div
+                data-modal-layer
+                class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                onPointerDown={(event) => closeOnBackdropPointerDown(event, props.onClose, dialog)}
+            >
+                <div
+                    ref={dialog}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={t("drift.thread.delete")}
+                    tabIndex={-1}
+                    class="drift-confirm-dialog w-full max-w-md rounded-2xl border border-edge bg-overlay p-5 shadow-2xl shadow-black/40"
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    <div class="mb-2 flex items-center gap-3">
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+                            <IconTrash class="size-4" />
+                        </span>
+                        <h2 class="text-base font-semibold text-ink">{t("drift.thread.delete")}</h2>
+                    </div>
+                    <p class="text-sm leading-6 text-ink-muted">
+                        {t("drift.thread.deleteConfirm", { title: props.title || t("drift.thread.untitled") })}
+                    </p>
+                    <Show when={failed()}>
+                        <p class="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+                            {t("drift.thread.deleteFailed")}
+                        </p>
+                    </Show>
+                    <div class="mt-5 flex justify-end gap-2">
+                        <button
+                            type="button"
+                            class="rounded-lg border border-edge px-3 py-2 text-sm text-ink-muted transition-colors hover:border-edge-strong hover:text-ink"
+                            disabled={deleting()}
+                            onClick={props.onClose}
+                        >
+                            {t("common.cancel")}
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-lg bg-danger px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-danger/90 disabled:cursor-wait disabled:opacity-60"
+                            disabled={deleting()}
+                            onClick={() => void remove()}
+                        >
+                            {deleting() ? t("common.loading") : t("drift.thread.delete")}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Portal>
     );
 }
 

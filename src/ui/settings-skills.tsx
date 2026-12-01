@@ -8,6 +8,7 @@ import { Badge, Chevron, Toggle } from "./controls";
 import { Tab } from "./settings-plugins";
 import { LogoTile } from "./logo-tile";
 import { useEngine } from "../engine";
+import { Picker } from "./picker";
 import { t } from "../state/i18n";
 import {
     loadRegistries,
@@ -122,6 +123,19 @@ export function SkillsSection(props: { onBundle?: (id: string) => void }) {
             );
         }).finally(() => setBusy(""));
     };
+    const setInvocation = (skill: UserSkill, explicitOnly: boolean) => {
+        setBusy(skill.path);
+        void run(async () => {
+            setSkills(
+                await engine.actions.setSkillEnabled(
+                    skill.path,
+                    skill.enabled,
+                    skill.workspace ? here() : undefined,
+                    explicitOnly,
+                ),
+            );
+        }).finally(() => setBusy(""));
+    };
 
     const groups = createMemo(() => {
         const byPack = new Map<string, UserSkill[]>();
@@ -183,6 +197,7 @@ export function SkillsSection(props: { onBundle?: (id: string) => void }) {
                                 skill={skill}
                                 disabled={locked() && busy() !== skill.path}
                                 onToggle={() => toggle(skill)}
+                                onInvocation={(explicitOnly) => setInvocation(skill, explicitOnly)}
                             />
                         )}
                     </For>
@@ -193,6 +208,7 @@ export function SkillsSection(props: { onBundle?: (id: string) => void }) {
                                 badge={activeWorkspace()?.name}
                                 disabled={locked() && busy() !== skill.path}
                                 onToggle={() => toggle(skill)}
+                                onInvocation={(explicitOnly) => setInvocation(skill, explicitOnly)}
                             />
                         )}
                     </For>
@@ -351,14 +367,24 @@ function SkillGroup(props: {
     );
 }
 
-function SkillRow(props: { skill: UserSkill; badge?: string; disabled: boolean; onToggle: () => void }) {
+function SkillRow(props: {
+    skill: UserSkill;
+    badge?: string;
+    disabled: boolean;
+    onToggle: () => void;
+    onInvocation?: (explicitOnly: boolean) => void;
+}) {
     return (
         <div
-            class="flex min-h-11 cursor-pointer items-center gap-3 border-b border-edge/70 px-3 py-2 last:border-b-0 hover:bg-raised/40"
+            class="flex min-h-11 items-center gap-3 border-b border-edge/70 px-3 py-2 last:border-b-0 hover:bg-raised/40"
             classList={{ "opacity-60": !props.skill.enabled }}
-            onClick={() => !props.disabled && props.onToggle()}
         >
-            <div class="min-w-0 flex-1">
+            <button
+                type="button"
+                class="min-w-0 flex-1 cursor-pointer text-left"
+                disabled={props.disabled}
+                onClick={() => props.onToggle()}
+            >
                 <div class="flex items-center gap-2">
                     <span class="truncate text-[length:calc(0.82rem*var(--settings-scale,1))] font-medium text-ink">
                         {props.skill.name}
@@ -370,7 +396,22 @@ function SkillRow(props: { skill: UserSkill; badge?: string; disabled: boolean; 
                         {props.skill.description}
                     </div>
                 </Show>
-            </div>
+            </button>
+            <Show when={props.onInvocation}>
+                {(onInvocation) => (
+                    <Picker
+                        label={t("drift.skills.invocation.label")}
+                        items={[
+                            { id: "automatic", label: t("drift.skills.invocation.automatic") },
+                            { id: "explicit", label: t("drift.skills.invocation.explicit") },
+                        ]}
+                        selected={props.skill.explicitOnly ? "explicit" : "automatic"}
+                        bordered
+                        disabled={props.disabled || !props.skill.enabled}
+                        onPick={(mode) => onInvocation()(mode === "explicit")}
+                    />
+                )}
+            </Show>
             <Toggle
                 label={props.skill.name}
                 checked={props.skill.enabled}

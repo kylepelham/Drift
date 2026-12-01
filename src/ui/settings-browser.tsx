@@ -13,7 +13,7 @@ const downloadPollMs = 1000;
 const button =
     "rounded-md border border-edge px-2.5 py-1 text-xs text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40";
 
-const kinds: BrowserKind[] = ["chrome", "edge", "firefox", "camoufox", "ie"];
+const kinds: BrowserKind[] = ["chrome", "edge", "camoufox", "ie"];
 
 /** Settings > Browser: the `browser` tool, the engines it can use, and the current workspace's setup. */
 export function BrowserSection() {

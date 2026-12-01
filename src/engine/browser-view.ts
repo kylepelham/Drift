@@ -24,12 +24,21 @@ export function connectBrowserView(url: string, handlers: BrowserViewHandlers): 
     let socket: WebSocket | undefined;
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    let latestFit: ViewInput | undefined;
 
     const open = () => {
-        socket = new WebSocket(url);
-        socket.binaryType = "arraybuffer";
-        socket.onopen = () => handlers.onOpen();
-        socket.onmessage = (event) => {
+        const current = new WebSocket(url);
+        const currentGeneration = ++generation;
+        socket = current;
+        current.binaryType = "arraybuffer";
+        current.onopen = () => {
+            if (closed || currentGeneration !== generation) return;
+            if (latestFit) current.send(JSON.stringify(latestFit));
+            handlers.onOpen();
+        };
+        current.onmessage = (event) => {
+            if (closed || currentGeneration !== generation) return;
             if (typeof event.data === "string") {
                 const notice = decodeNotice(event.data);
                 if (notice?.type === "cursor") handlers.onCursor(notice.cursor);
@@ -41,14 +50,15 @@ export function connectBrowserView(url: string, handlers: BrowserViewHandlers): 
             const frame = decodeFrame(event.data);
             if (frame) handlers.onFrame(frame);
         };
-        socket.onclose = () => {
-            if (!closed) retry = setTimeout(open, retryMs);
+        current.onclose = () => {
+            if (!closed && currentGeneration === generation) retry = setTimeout(open, retryMs);
         };
     };
     open();
 
     return {
         send: (input) => {
+            if (input.type === "fit") latestFit = input;
             if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(input));
         },
         close: () => {

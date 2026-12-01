@@ -455,6 +455,7 @@ pub(super) async fn skills(
     Json(crate::config::skills::list_skills(
         workspace_path(&engine, query.workspace.as_deref()).as_deref(),
         &engine.disabled_skills(),
+        &engine.explicit_skills(),
     ))
 }
 
@@ -464,6 +465,9 @@ pub(super) struct SkillEnabled {
     /// The skill's folder, as listed.
     pub path: String,
     pub enabled: bool,
+    /// Only the user may load this skill; Drift will not invoke it autonomously.
+    #[serde(default)]
+    pub explicit_only: Option<bool>,
     /// The workspace the skill belongs to, for one of its own.
     #[serde(default)]
     pub workspace: Option<String>,
@@ -479,9 +483,13 @@ pub(super) async fn set_skill_enabled(
     let folder = crate::config::skills::skill_folder(&body.path, workspace.as_deref())
         .map_err(|error| ApiError::new(axum::http::StatusCode::BAD_REQUEST, "skill", error.to_string()))?;
     engine.set_skill_enabled(&folder, body.enabled)?;
+    if let Some(explicit_only) = body.explicit_only {
+        engine.set_skill_explicit(&folder, explicit_only)?;
+    }
     Ok(Json(crate::config::skills::list_skills(
         workspace.as_deref(),
         &engine.disabled_skills(),
+        &engine.explicit_skills(),
     )))
 }
 

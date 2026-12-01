@@ -90,6 +90,10 @@ Also run:
 - `bun run bench:engine` when changing how the engine starts, builds prompts, or streams.
 - `bun run build:native` when changing packaging, native integration, or release behavior.
 
+For a standalone desktop executable built directly with Cargo, build the frontend first (`bun run build`),
+then run `cargo build --release -p drift --features custom-protocol`. The feature embeds the frontend;
+`--release` alone still points the window at the local development server.
+
 Tests should cover observable behavior and regressions rather than implementation
 details. Keep fixtures free of real API keys, tokens, personal data, and proprietary
 source.

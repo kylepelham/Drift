@@ -1,11 +1,23 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { createLatestOnly } from "../state/latest";
 
-/** Matches a trailing `@path` mention at the caret. Shared so the reader and replacer cannot drift. */
-const mentionPattern = /(^|\s)@([\w./\\-]*)$/;
+/** Matches everything after a trailing `@`; paths with spaces and multiword skill names both work. */
+const mentionPattern = /(^|\s)@(.*)$/;
 
 const maxMentionResults = 8;
 const mentionSearchDelayMs = 100;
+
+export type CapabilitySuggestion = {
+    kind: "agent" | "skill" | "tool" | "plugin";
+    id: string;
+    label: string;
+    detail?: string;
+    enabled: boolean;
+};
+
+export type MentionHit =
+    | { kind: "file"; value: string; label: string; detail?: string }
+    | (CapabilitySuggestion & { kind: "agent" | "skill" | "tool" | "plugin" });
 
 export type MentionAutocompleteOptions = {
     /** The textarea, read lazily because refs are assigned after this runs. */
@@ -17,6 +29,8 @@ export type MentionAutocompleteOptions = {
     /** Only search once a workspace is connected; there is nothing to match against otherwise. */
     ready: () => boolean;
     findFiles: (query: string) => Promise<string[]>;
+    capabilities: () => CapabilitySuggestion[];
+    activateCapability: (capability: CapabilitySuggestion) => void;
     /** Inserting a mention changes the text length, so the textarea has to be re-measured. */
     resize: () => void;
 };
@@ -29,7 +43,7 @@ export type MentionAutocompleteOptions = {
  */
 export function createMentionAutocomplete(options: MentionAutocompleteOptions) {
     const [query, setQuery] = createSignal<string | null>(null);
-    const [hits, setHits] = createSignal<string[]>([]);
+    const [hits, setHits] = createSignal<MentionHit[]>([]);
     const [cursor, setCursor] = createSignal(0);
     const search = createLatestOnly();
 
@@ -41,7 +55,7 @@ export function createMentionAutocomplete(options: MentionAutocompleteOptions) {
         const area = options.area();
         const caret = area.selectionEnd ?? options.draft().length;
         const match = options.draft().slice(0, caret).match(mentionPattern);
-        setQuery(match ? match[2] : null);
+        setQuery(match ? match[2]!.trimStart() : null);
     }
 
     createEffect(() => {
@@ -53,29 +67,61 @@ export function createMentionAutocomplete(options: MentionAutocompleteOptions) {
         }
 
         const token = search.begin();
+        const needle = current.trim().toLowerCase();
+        const capabilities = options
+            .capabilities()
+            .filter(
+                (item) =>
+                    item.label.toLowerCase().includes(needle) ||
+                    item.id.toLowerCase().includes(needle) ||
+                    item.detail?.toLowerCase().includes(needle),
+            )
+            .slice(0, maxMentionResults);
+        setHits(capabilities);
+        setCursor(0);
+        if (!current.trim()) return;
         // Typing a path waits for a pause, so the engine runs one search instead of one per letter.
         const timer = setTimeout(() => {
-            void options
-                .findFiles(current)
-                .catch(() => [] as string[])
-                .then((found) => {
+            void options.findFiles(current).then(
+                (found) => {
                     if (!search.isCurrent(token)) return;
-                    setHits(found.map((hit) => hit.replaceAll("\\", "/")).slice(0, maxMentionResults));
+                    const files: MentionHit[] = found
+                        .map((hit) => hit.replaceAll("\\", "/"))
+                        .slice(0, maxMentionResults)
+                        .map((value) => ({ kind: "file" as const, value, label: value }));
+                    const latestCapabilities = options
+                        .capabilities()
+                        .filter(
+                            (item) =>
+                                item.label.toLowerCase().includes(needle) ||
+                                item.id.toLowerCase().includes(needle) ||
+                                item.detail?.toLowerCase().includes(needle),
+                        )
+                        .slice(0, maxMentionResults);
+                    setHits([...latestCapabilities, ...files].slice(0, maxMentionResults));
                     setCursor(0);
-                });
+                },
+                () => undefined,
+            );
         }, mentionSearchDelayMs);
         onCleanup(() => clearTimeout(timer));
     });
 
     /** Replaces the partial `@…` at the caret with the chosen path and moves the caret past it. */
-    function pick(path: string) {
+    function pick(hit: MentionHit) {
+        if (hit.kind !== "file") {
+            options.activateCapability(hit);
+            setQuery(null);
+            return;
+        }
+        const path = hit.value;
         const area = options.area();
         const caret = area.selectionEnd ?? options.draft().length;
         const before = options.draft().slice(0, caret);
         const match = before.match(mentionPattern);
         if (!match) return;
 
-        const start = caret - match[2].length - 1;
+        const start = caret - match[2]!.length - 1;
         options.setDraft(options.draft().slice(0, start) + "@" + path + " " + options.draft().slice(caret));
         options.setMentions([...new Set([...options.mentions(), path])]);
         setQuery(null);
@@ -95,9 +141,9 @@ export function createMentionAutocomplete(options: MentionAutocompleteOptions) {
         else if (event.key === "ArrowUp") setCursor(Math.max(cursor() - 1, 0));
         else if (event.key === "Escape") setQuery(null);
         else if (event.key === "Enter" || event.key === "Tab") {
-            const path = hits()[activeIndex()];
-            if (!path) return false;
-            pick(path);
+            const hit = hits()[activeIndex()];
+            if (!hit) return false;
+            pick(hit);
         } else return false;
         event.preventDefault();
         return true;

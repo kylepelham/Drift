@@ -55,21 +55,7 @@ export function BrowserView(props: {
         if (width > 0 && height > 0) view.send({ type: "fit", width, height });
     }
 
-    // The pane is rebuilt for another session, so the socket is opened once for this one.
-    const view = untrack(() =>
-        engine.actions.watchBrowser(props.sessionId, {
-            onFrame: (frame) => {
-                latest = frame;
-                if (!drawing) void draw();
-            },
-            onCursor: setCursor,
-            // The browser's clipboard is its own, so what the user copied there is put on theirs.
-            onCopied: (text) => void navigator.clipboard.writeText(text),
-            onOpen: fit,
-        }),
-    );
-    untrack(() => props.onReady(view));
-    onCleanup(() => view.close());
+    let view!: ViewSocket;
 
     function point(event: MouseEvent) {
         const page = size();
@@ -137,6 +123,22 @@ export function BrowserView(props: {
     }
 
     onMount(() => {
+        // Start after the pane has mounted so the first fit always sees its real size.
+        view = untrack(() =>
+            engine.actions.watchBrowser(props.sessionId, {
+                onFrame: (frame) => {
+                    latest = frame;
+                    if (!drawing) void draw();
+                },
+                onCursor: setCursor,
+                // The browser's clipboard is its own, so what the user copied there is put on theirs.
+                onCopied: (text) => void navigator.clipboard.writeText(text),
+                onOpen: fit,
+            }),
+        );
+        untrack(() => props.onReady(view!));
+        onCleanup(() => view.close());
+
         canvas.addEventListener("wheel", wheel, { passive: false });
         onCleanup(() => canvas.removeEventListener("wheel", wheel));
 

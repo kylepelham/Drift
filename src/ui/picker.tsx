@@ -19,6 +19,7 @@ export type PickerItem = {
     releaseDate?: string;
     /** A CSS font list the label is shown in, so a font picker shows each font as it looks. */
     font?: string;
+    icon?: JSX.Element;
 };
 
 export function Picker(props: {
@@ -42,6 +43,8 @@ export function Picker(props: {
     /** The shortcut that opens or closes this list from anywhere. */
     keybind?: KeybindAction;
     onPick: (id: string) => void;
+    disabled?: boolean;
+    title?: string;
 }) {
     const [open, setOpen] = createSignal(false);
     const [query, setQuery] = createSignal("");
@@ -219,6 +222,11 @@ export function Picker(props: {
                                 onMouseEnter={() => setCursor(index())}
                                 onClick={() => pick(item.id)}
                             >
+                                <Show when={item.icon}>
+                                    <span class="mr-2 flex size-5 shrink-0 items-center justify-center">
+                                        {item.icon}
+                                    </span>
+                                </Show>
                                 <span class="min-w-0 flex-1">
                                     <span class="block truncate" style={{ "font-family": item.font }}>
                                         {item.label}
@@ -252,10 +260,11 @@ export function Picker(props: {
                 class="picker-trigger flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink"
                 classList={{ "border border-edge bg-raised hover:border-edge-strong": !!props.bordered }}
                 style={{ width: props.width }}
-                title={props.keybind ? withShortcut(props.label, props.keybind) : props.label}
+                title={props.title ?? (props.keybind ? withShortcut(props.label, props.keybind) : props.label)}
                 aria-label={`${props.label}: ${selectedLabel()}`}
                 aria-expanded={open()}
                 aria-haspopup={narrow() ? "dialog" : undefined}
+                disabled={props.disabled}
                 onClick={() => setOpen(!open())}
             >
                 {props.icon}

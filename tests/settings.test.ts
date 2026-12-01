@@ -239,7 +239,7 @@ test("General settings expose preview modes and custom-only per-type toggles", a
 
 test("appearance offers bases with a custom one, light or dark by its background", async () => {
     const { setCustomTheme, setTheme, lightTheme, themes } = await import("../src/state/theme");
-    expect(themes[0]).toBe("drift-charcoal");
+    expect(themes[0]).toBe("drift-studio");
     expect(themes).toContain("drift-claude");
     expect(themes).toContain("drift-mocha");
     expect(themes.at(-1)).toBe("drift-custom");
@@ -477,31 +477,14 @@ test("the mascot takes the theme accent and the logo mark never flashes as a blo
     expect(code(jelly)).not.toContain("host.append(canvas) ready()");
 });
 
-test("provider sign-in hides raw URLs, surfaces device codes, and keeps disconnect beside the methods", async () => {
-    const { authorizationPrompt } = await import("../src/engine/provider-auth");
-    const long = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c&state=" + "x".repeat(400);
-    expect(authorizationPrompt(`Paste the authorization code here: ${long}`)).toEqual({
-        text: "Paste the authorization code here",
-    });
-    expect(authorizationPrompt("Enter code: ABCD-1234")).toEqual({ code: "ABCD-1234" });
-    expect(authorizationPrompt("Open https://accounts.x.ai/device on any device and enter code: WXYZ-9876")).toEqual({
-        code: "WXYZ-9876",
-    });
-    expect(authorizationPrompt("Sign in with `az login` before continuing.")).toEqual({
-        text: "Sign in with `az login` before continuing.",
-    });
-    expect(authorizationPrompt("")).toEqual({});
+test("provider setup uses a local API key field and has no sign-in flow", async () => {
     const source = await Bun.file("src/ui/settings-provider-connect.tsx").text();
-    expect(source).not.toContainCode("{auth().url}");
-    expect(source).not.toContainCode("disconnectDescription");
-    const connect = source.slice(
-        source.indexOf("function ProviderConnect("),
-        source.indexOf("function AuthorizationHint("),
-    );
-    expect(connect.indexOf("props.methods.length > 1 || props.connected")).toBeLessThan(
-        connect.indexOf('t("common.disconnect")'),
-    );
-    expect(connect.indexOf('t("common.disconnect")')).toBeLessThan(connect.indexOf('method()?.type === "api"'));
+    expect(source).toContainCode('type="password"');
+    expect(source).toContainCode("engine.actions.setProviderKey");
+    expect(source).not.toContainCode("providerAuthorize");
+    expect(source).not.toContainCode("providerCallback");
+    expect(source).not.toContainCode("startOAuth");
+    expect(source).not.toContainCode("finishOAuth");
 });
 
 test("the About mascot stays light: preloaded from the nav, compiled off-thread, paced, and low-poly", async () => {

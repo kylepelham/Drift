@@ -488,6 +488,7 @@ impl Firefox {
         };
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        tab.context.hash(&mut hasher);
         jpeg.hash(&mut hasher);
         let hash = hasher.finish();
         if std::mem::replace(&mut *self.last_frame.lock().unwrap(), hash) == hash {
@@ -704,7 +705,9 @@ impl FoxTab {
         let title = title.as_str().unwrap_or_default().to_string();
         let mut state = self.state.lock().unwrap();
 
-        std::mem::replace(&mut state.title, title) != state.title
+        let changed = state.title != title;
+        state.title = title;
+        changed
     }
 
     async fn perform(&self, source: Value) -> Result<(), String> {

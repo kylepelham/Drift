@@ -86,6 +86,9 @@ pub struct UserSkill {
     #[serde(default)]
     pub workspace: bool,
     pub enabled: bool,
+    /// When true, only the user can invoke this skill; Drift cannot load it autonomously.
+    #[serde(default)]
+    pub explicit_only: bool,
 }
 
 /// An installed pack as the API reports it.
@@ -258,7 +261,7 @@ fn skill_dirs(workspace: Option<&Path>) -> Vec<(PathBuf, Option<PathBuf>)> {
 }
 
 /// Every skill in the user's folders and the workspace's, each marked off when its folder is in `off`.
-pub fn list_skills(workspace: Option<&Path>, off: &[PathBuf]) -> Vec<UserSkill> {
+pub fn list_skills(workspace: Option<&Path>, off: &[PathBuf], explicit: &[PathBuf]) -> Vec<UserSkill> {
     let packs = packs_dir().unwrap_or_default();
     let mut skills = Vec::new();
     for (dir, within) in skill_dirs(workspace) {
@@ -279,6 +282,7 @@ pub fn list_skills(workspace: Option<&Path>, off: &[PathBuf]) -> Vec<UserSkill> 
                 pack,
                 workspace: within.is_some(),
                 enabled: !off.contains(&crate::tool::canonical(folder)),
+                explicit_only: explicit.contains(&crate::tool::canonical(folder)),
             });
         }
     }
@@ -352,8 +356,12 @@ body",
         )
         .unwrap();
         std::fs::create_dir_all(ws.join(".claude/skills/plain")).unwrap();
-        std::fs::write(ws.join(".claude/skills/plain/SKILL.md"), "no front matter").unwrap();
-        let listed = list_skills(Some(&ws), &[]);
+        std::fs::write(
+            ws.join(".claude/skills/plain/SKILL.md"),
+            "---\nname: plain\n---\nbody",
+        )
+        .unwrap();
+        let listed = list_skills(Some(&ws), &[], &[]);
         let names: Vec<(&str, bool, bool)> = listed
             .iter()
             .map(|skill| (skill.name.as_str(), skill.workspace, skill.enabled))
@@ -364,9 +372,14 @@ body",
             "both layouts, the folder name standing in for a missing one"
         );
         assert_eq!(listed[1].description, "Sorts new issues.");
+        let explicit = skill_folder(&listed[0].path, Some(&ws)).unwrap();
+        assert!(list_skills(Some(&ws), &[], std::slice::from_ref(&explicit))[0].explicit_only);
+        let explicit_config = crate::config::Config::load_from(&ws, None, &[], &[], std::slice::from_ref(&explicit));
+        let skill = explicit_config.skill("plain").expect("explicit skill remains installed");
+        assert!(!skill.invocation.model && skill.invocation.user, "only explicit slash invocation remains");
         let off = skill_folder(&listed[1].path, Some(&ws)).unwrap();
         assert_eq!(
-            list_skills(Some(&ws), std::slice::from_ref(&off))
+            list_skills(Some(&ws), std::slice::from_ref(&off), &[])
                 .iter()
                 .map(|skill| skill.enabled)
                 .collect::<Vec<_>>(),

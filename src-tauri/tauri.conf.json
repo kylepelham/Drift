@@ -18,6 +18,8 @@
                 "minWidth": 900,
                 "minHeight": 600,
                 "decorations": false,
+                "transparent": true,
+                "shadow": false,
                 "dragDropEnabled": false,
                 "theme": "Dark",
                 "backgroundColor": "#141517",

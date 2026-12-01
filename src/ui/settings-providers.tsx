@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { hasProviderOptions, ProviderOptionsPanel } from "./settings-provider-options";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { ProviderConnect, ProviderTab } from "./settings-provider-connect";
 import { LmStudioConnect } from "./settings-lm-studio";
 import { OllamaConnect } from "./settings-ollama";
@@ -9,7 +9,6 @@ import { Chevron } from "./controls";
 import { t } from "../state/i18n";
 
 import type { ProviderFamily, ProviderInfo } from "../engine/store";
-import type { ProviderAuthMethod } from "./settings";
 import type { JSX } from "solid-js";
 
 export type ProviderNotice = { tone: "success" | "warning" | "error"; text: string };
@@ -17,25 +16,14 @@ export type ProviderNotice = { tone: "success" | "warning" | "error"; text: stri
 /** One row in the list: a provider, or a maker's regions and plans together. */
 type ProviderEntry = { id: string; name: string; routes: ProviderInfo[] };
 
-/** Shown first until anything is connected: subscription sign-ins, then a free local runner. */
+/** Shown first until anything is connected: API-key providers, then a free local runner. */
 const suggestedIds = ["anthropic", "openai", "google", "ollama"];
 
 export function ProvidersSection() {
     const engine = useEngine();
-    const [methods, setMethods] = createSignal<Record<string, ProviderAuthMethod[]>>({});
     const [expanded, setExpanded] = createSignal<string | null>(null);
     const [query, setQuery] = createSignal("");
     const [notice, setNotice] = createSignal<ProviderNotice | null>(null);
-
-    createEffect(() => {
-        // Health can report a version before a workspace starts the event pump.
-        if (engine.state.connection !== "online" && !engine.state.version) return;
-
-        void engine.actions
-            .providerAuthMethods()
-            .then((map) => setMethods({ ...map }))
-            .catch(() => {});
-    });
 
     const entries = createMemo(() => {
         const byFamily = new Map<string, ProviderEntry>();
@@ -83,9 +71,6 @@ export function ProvidersSection() {
                             providerId={provider.id}
                             providerName={provider.name}
                             connected={connected()}
-                            methods={
-                                methods()[provider.id] ?? [{ type: "api", label: t("provider.connect.method.apiKey") }]
-                            }
                             tabs={tabs}
                             onNotice={setNotice}
                         />
