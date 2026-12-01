@@ -263,10 +263,6 @@ export function createClient(target: Target) {
         localServer: (id: string) => request<Json<"getLocalServer", 200>>("GET", `/providers/${id}/server`),
         setLocalServer: (id: string, input: LocalServerInput) =>
             request<Json<"setLocalServer", 200>>("PUT", `/providers/${id}/server`, input),
-        startOAuth: (id: string, mode: "max" | "console" | "chatgpt" | "supergrok") =>
-            request<Json<"startOAuth", 200>>("POST", `/providers/${id}/oauth`, { mode }),
-        finishOAuth: (id: string, input: string, state?: string) =>
-            request<void>("POST", `/providers/${id}/oauth/callback`, { input, state }),
         reorderProviderAccounts: (id: string, order: string[]) =>
             request<void>("PUT", `/providers/${id}/accounts`, { order }),
         changeProviderAccount: (

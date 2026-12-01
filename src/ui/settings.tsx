@@ -38,11 +38,8 @@ import {
     settingsSection,
 } from "../state/settings";
 
-import type { ProviderAuthMethod } from "../engine/provider-auth";
 import type { SettingsSearchItem } from "./settings-search";
 import type { Section } from "../state/settings";
-
-export type { ProviderAuthMethod };
 
 /** Another page's link to a bundle: Plugins, on that bundle's screen. */
 function showBundle(id: string) {

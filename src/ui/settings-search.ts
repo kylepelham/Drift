@@ -206,7 +206,6 @@ const settingsSearchDefinitions = {
         { title: "dialog.provider.search.placeholder" },
         { title: "settings.providers.section.connected" },
         { title: "provider.connect.method.apiKey" },
-        { title: "provider.connect.oauth.code.placeholder" },
         { title: "drift.lmStudio.apiToken", description: "drift.lmStudio.description" },
         { title: "drift.lmStudio.refresh" },
         {

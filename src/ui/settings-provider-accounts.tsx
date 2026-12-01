@@ -12,7 +12,7 @@ import type { ProviderAccount } from "../engine/store";
 const iconButton =
     "flex size-7 shrink-0 items-center justify-center rounded-md border border-edge text-ink-muted transition-colors hover:text-ink disabled:opacity-40";
 
-/** A provider's sign-ins and API keys, first used first; Drift moves on to the next when one reaches its usage limit. */
+/** A provider's saved credentials, first used first; Drift moves on to the next when one reaches its usage limit. */
 export function ProviderAccounts(props: {
     providerId: string;
     providerName: string;

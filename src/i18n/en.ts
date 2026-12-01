@@ -1307,20 +1307,20 @@ export const drift = {
     "drift.provider.signInStartFailed": "Could not start the sign-in flow.",
     "drift.provider.signInStartFailedFor": "Could not start the {{provider}} sign-in flow.",
     "drift.provider.signInWith": "Sign in with {{method}}",
-    "drift.provider.accounts.title": "Accounts",
+    "drift.provider.accounts.title": "Saved credentials",
     "drift.provider.accounts.hint":
-        "Drift uses the first account and moves to the next when one reaches its 5-hour or weekly limit. API keys join after your sign-ins, as their fallback.",
-    "drift.provider.accounts.unnamed": "Account {{number}}",
+        "Drift uses the first saved credential and moves to the next when one reaches its 5-hour or weekly limit.",
+    "drift.provider.accounts.unnamed": "Credential {{number}}",
     "drift.provider.accounts.unnamedKey": "API key {{number}}",
     "drift.provider.accounts.apiKey": "API key",
     "drift.provider.accounts.addKey": "Add key",
     "drift.provider.accounts.fastOnly": "Fast mode only",
     "drift.provider.accounts.fastOnlyHint":
-        "This key pays for Fast mode alone: Fast models use it before any sign-in, and other models never do. A key from the Console organization linked to a Max or Ultra plan spends that plan's monthly API credits.",
+        "Fast models use this key first, and other models never do. A key from the Console organization linked to a Max or Ultra plan spends that plan's monthly API credits.",
     "drift.provider.slowed":
-        "No Claude account can use Fast mode right now, so this conversation continues at normal speed.",
+        "No available Anthropic credential can use Fast mode right now, so this conversation continues at normal speed.",
     "drift.provider.slowedUltra":
-        "No Claude account can use Fast mode right now, so this conversation continues at normal speed. Your Ultra plan includes $200 of API credits each month: to spend them on Fast mode, add an API key from the Console organization linked to your plan in Settings > Providers > Anthropic and mark it Fast mode only.",
+        "No available Anthropic credential can use Fast mode right now, so this conversation continues at normal speed. Your Ultra plan includes $200 of API credits each month. To spend them on Fast mode, add an API key from the Console organization linked to your plan in Settings > Providers > Anthropic and mark it Fast mode only.",
     "drift.provider.accounts.inUse": "In use",
     "drift.provider.accounts.rename": "Rename",
     "drift.provider.accounts.namePlaceholder": "Account name",
@@ -1398,7 +1398,7 @@ export const drift = {
     "drift.settings.notifications": "Notifications",
     "drift.settings.providers.notConnected": "Not connected",
     "drift.settings.providers.intro":
-        "A provider is the service that runs the AI model. Sign in with a subscription you already pay for, paste an API key, or run a model on this computer. You can connect more than one and switch models from the composer.",
+        "A provider is the service that runs the AI model. Add an API key saved locally in Drift, or run a model on this computer. You can connect more than one and switch models from the composer.",
     "drift.settings.providers.suggested": "Good places to start",
     "drift.settings.providers.more": "More providers",
     "drift.settings.customProviders.title": "Custom providers",

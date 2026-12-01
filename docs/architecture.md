@@ -28,8 +28,8 @@ src-tauri   -> shell: opens and serves the engine, owns Drift's own tables (docs
 - Permissions and todos retain their generated native fields. `src/engine/questions.ts`
   supplies question-card defaults while keeping native request IDs and ownership fields.
   Request directories are UI-owned routing data, not synthetic permission metadata.
-- `src/engine/provider-auth.ts` owns Settings' sign-in method type; these choices are
-  supplied by the actions layer rather than the engine's provider catalog schema.
+- Provider settings use the actions layer to save API keys and manage stored credentials.
+  The generated native provider schema remains the source for the catalog and compatibility endpoints.
 - Catalog models use the generated native schema, including ordered reasoning variants
   and optional context limits. The persisted catalog restores SDK-era caches at the storage
   boundary; live provider responses are stored without capability placeholders.
