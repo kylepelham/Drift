@@ -222,6 +222,9 @@ export function Sidebar() {
                 >
                     <ComputerBrand switching={switching()} />
                 </Show>
+                <div class="sidebar-wordmark" aria-label="Drift">
+                    <span class="drift-wordmark">Drift</span>
+                </div>
                 <div class="flex items-center gap-0.5">
                     <button
                         class="flex size-7 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-ink"

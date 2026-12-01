@@ -46,7 +46,7 @@
 
 .workspace-main {
     border: 1px solid var(--edge);
-    border-radius: 24px;
+    border-radius: 30px;
     background: var(--bg);
     box-shadow: var(--studio-shadow);
     animation: workspace-enter 420ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
@@ -59,8 +59,26 @@
 }
 
 .app-sidebar .sidebar-top {
+    position: relative;
     padding-inline: 8px;
     min-height: 52px;
+}
+
+.sidebar-wordmark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.sidebar-wordmark .drift-wordmark {
+    margin: 0;
+    color: color-mix(in srgb, var(--ink) 82%, var(--accent));
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
 }
 
 .sidebar-brand {
