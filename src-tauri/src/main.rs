@@ -79,6 +79,7 @@ fn reveal_main_window(window: &tauri::WebviewWindow) {
 fn apply_native_window_region(window: &tauri::WebviewWindow) {
     let Ok(size) = window.inner_size() else { return };
     let Ok(hwnd) = window.hwnd() else { return };
+    let is_rectangular = window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false);
     let scale = window.scale_factor().unwrap_or(1.0);
     let width = size.width.min(i32::MAX as u32) as i32;
     let height = size.height.min(i32::MAX as u32) as i32;
@@ -90,23 +91,34 @@ fn apply_native_window_region(window: &tauri::WebviewWindow) {
     // SAFETY: The HWND belongs to this live Tauri window. These attributes are
     // scalar values whose lifetime only needs to cover each API call.
     unsafe {
-        // DWM supplies the anti-aliased preference, while the region clips the
-        // borderless HWND itself so transparent corners reveal the desktop.
-        let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
-            0,
-            0,
-            width.saturating_add(1),
-            height.saturating_add(1),
-            radius.saturating_mul(2),
-            radius.saturating_mul(2),
-        );
-        if !region.is_null() && windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd.0, region, 1) == 0 {
-            let _ = windows_sys::Win32::Graphics::Gdi::DeleteObject(region.cast());
+        if is_rectangular {
+            // Maximized and fullscreen windows must reach the monitor edges.
+            // Clearing the HRGN also prevents the previous rounded windowed
+            // shape from being retained after a state transition.
+            let _ = windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd.0, std::ptr::null_mut(), 1);
+        } else {
+            // DWM supplies the anti-aliased preference, while the region clips
+            // the borderless HWND itself so transparent corners reveal the desktop.
+            let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
+                0,
+                0,
+                width.saturating_add(1),
+                height.saturating_add(1),
+                radius.saturating_mul(2),
+                radius.saturating_mul(2),
+            );
+            if !region.is_null() && windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd.0, region, 1) == 0 {
+                let _ = windows_sys::Win32::Graphics::Gdi::DeleteObject(region.cast());
+            }
         }
 
         // Let DWM own the anti-aliased outer curve. A GDI HRGN clips on whole
         // pixels and makes the corners visibly stepped at fractional scaling.
-        let corner_preference = windows_sys::Win32::Graphics::Dwm::DWMWCP_ROUND;
+        let corner_preference = if is_rectangular {
+            windows_sys::Win32::Graphics::Dwm::DWMWCP_DONOTROUND
+        } else {
+            windows_sys::Win32::Graphics::Dwm::DWMWCP_ROUND
+        };
         let _ = windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
             hwnd.0,
             windows_sys::Win32::Graphics::Dwm::DWMWA_WINDOW_CORNER_PREFERENCE as u32,
