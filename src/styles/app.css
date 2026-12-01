@@ -1307,19 +1307,20 @@ textarea {
 html[data-runtime="desktop"],
 html[data-runtime="desktop"] body,
 html[data-runtime="desktop"] #root {
-    background: var(--bg);
+    background: transparent;
     overflow: hidden;
 }
 
 :root[data-runtime="desktop"] .app-shell {
-    --native-shell-radius: 24px;
-    --native-shell-inset: 8px;
-    --native-panel-radius: 15px;
+    --native-shell-radius: 32px;
+    --native-shell-inset: 10px;
+    --native-panel-radius: 22px;
     box-sizing: border-box;
     gap: var(--native-shell-inset);
     padding: var(--native-shell-inset);
     border-radius: var(--native-shell-radius);
     background: var(--bg);
+    overflow: hidden;
     transition:
         background-color 160ms ease,
         border-color 160ms ease;
@@ -1399,9 +1400,9 @@ html[data-runtime="desktop"] #root {
 
 @media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
     :root[data-runtime="desktop"] .app-shell {
-        --native-shell-radius: 20px;
-        --native-shell-inset: 6px;
-        --native-panel-radius: 13px;
+        --native-shell-radius: 26px;
+        --native-shell-inset: 8px;
+        --native-panel-radius: 18px;
         gap: 0.5rem;
         padding: 0.5rem;
         border-radius: var(--native-shell-radius);

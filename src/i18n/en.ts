@@ -1173,7 +1173,7 @@ export const drift = {
         "Agents can open a browser of their own to test web apps, shown in a pane beside the chat.",
     "drift.settings.browser.engine.title": "Default browser",
     "drift.settings.browser.engine.description":
-        "The browser agents open unless a project or agent picks another. Automatic selection prefers Chrome, then Edge, then Firefox when installed.",
+        "The browser agents open unless a project or agent picks another. Automatic selection prefers Chrome, then Edge.",
     "drift.settings.browser.storage.title": "Profile",
     "drift.settings.browser.storage.description":
         "Separate starts every conversation signed out and deletes its data afterwards. Shared keeps sign-ins for each workspace.",
@@ -1674,9 +1674,9 @@ export const drift = {
     "drift.thread.loadMore": "Load {{count}} more",
     "drift.thread.showLess": "Show less",
     "drift.thread.fork": "Fork",
-    "drift.thread.delete": "Delete chat permanently",
+    "drift.thread.delete": "Delete",
     "drift.thread.deleteConfirm":
-        'Permanently delete chat "{{title}}" and its stored session data? This does not delete workspace files.',
+        'Delete chat "{{title}}" and its stored session data? Workspace files will not be deleted.',
     "drift.thread.deleteFailed": "The chat could not be deleted.",
     "drift.thread.move": "Move",
     "drift.thread.moveToWorkspace": "Move to workspace",

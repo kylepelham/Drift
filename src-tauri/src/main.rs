@@ -73,26 +73,56 @@ fn reveal_main_window(window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
-/// Gives the borderless Windows window one native rounded region.
+/// Gives the borderless Windows window the same smooth corners as the Windows
+/// shell, while leaving the inset surfaces to the webview.
 #[cfg(windows)]
 fn apply_native_window_region(window: &tauri::WebviewWindow) {
     let Ok(size) = window.inner_size() else { return };
+    let Ok(hwnd) = window.hwnd() else { return };
+    let scale = window.scale_factor().unwrap_or(1.0);
     let width = size.width.min(i32::MAX as u32) as i32;
     let height = size.height.min(i32::MAX as u32) as i32;
     if width <= 0 || height <= 0 {
         return;
     }
+    let radius = (32.0 * scale).round().clamp(1.0, (width.min(height) / 2) as f64) as i32;
 
-    let Ok(hwnd) = window.hwnd() else { return };
-    let radius = (24.0 * window.scale_factor().unwrap_or(1.0)).round() as i32;
-    // SAFETY: The HWND belongs to this live Tauri window. SetWindowRgn takes
-    // ownership of the region on success, as required by Win32.
+    // SAFETY: The HWND belongs to this live Tauri window. These attributes are
+    // scalar values whose lifetime only needs to cover each API call.
     unsafe {
-        let region =
-            windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
-        if !region.is_null() {
-            let _ = windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd.0, region, 1);
+        // DWM supplies the anti-aliased preference, while the region clips the
+        // borderless HWND itself so transparent corners reveal the desktop.
+        let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
+            0,
+            0,
+            width.saturating_add(1),
+            height.saturating_add(1),
+            radius.saturating_mul(2),
+            radius.saturating_mul(2),
+        );
+        if !region.is_null() && windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd.0, region, 1) == 0 {
+            let _ = windows_sys::Win32::Graphics::Gdi::DeleteObject(region.cast());
         }
+
+        // Let DWM own the anti-aliased outer curve. A GDI HRGN clips on whole
+        // pixels and makes the corners visibly stepped at fractional scaling.
+        let corner_preference = windows_sys::Win32::Graphics::Dwm::DWMWCP_ROUND;
+        let _ = windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+            hwnd.0,
+            windows_sys::Win32::Graphics::Dwm::DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&corner_preference as *const i32).cast(),
+            std::mem::size_of_val(&corner_preference) as u32,
+        );
+
+        // Suppress the active resize frame. COLOR_NONE is the documented
+        // value for a rounded window with no visible native border.
+        let border_color = 0xFFFFFFFEu32;
+        let _ = windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+            hwnd.0,
+            windows_sys::Win32::Graphics::Dwm::DWMWA_BORDER_COLOR as u32,
+            (&border_color as *const u32).cast(),
+            std::mem::size_of_val(&border_color) as u32,
+        );
     }
 }
 

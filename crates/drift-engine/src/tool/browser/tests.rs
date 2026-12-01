@@ -609,13 +609,18 @@ async fn watches_and_stops(sandbox: &Sandbox) {
     }
 }
 
-/// Needs Firefox installed, or `DRIFT_TEST_FIREFOX` naming its program.
+/// Firefox is rejected by Drift's integrated browser.
 #[tokio::test(flavor = "multi_thread")]
-async fn firefox_fills_a_form_over_bidi() {
-    let installed = crate::browser::engines::executable(crate::browser::Kind::Firefox).is_some();
-    if installed || std::env::var_os("DRIFT_TEST_FIREFOX").is_some() {
-        drives("firefox").await;
-    }
+async fn firefox_is_rejected_by_the_integrated_browser() {
+    let sandbox = Sandbox::new("browser-firefox-rejected");
+    let refused = call(
+        &sandbox,
+        json!({ "action": "open", "url": "about:blank", "engine": "firefox" }),
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(refused.0, "Firefox is not supported by Drift's integrated browser.");
 }
 
 /// Needs `DRIFT_TEST_CAMOUFOX` naming Camoufox's program.
