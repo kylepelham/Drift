@@ -414,6 +414,7 @@ export const drift = {
     "drift.computers.openFailed": "Could not switch computer",
     "drift.computers.tabs": "Show as tabs in the sidebar",
     "drift.computers.offline": "Not answering",
+    "drift.computers.newWindow": "Open in new window",
     "drift.connect.nearby": "Nearby",
     "drift.connect.looking": "Looking for computers...",
     "drift.connect.none":

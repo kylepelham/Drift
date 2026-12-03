@@ -37,9 +37,17 @@ pub trait Host: Send + Sync + 'static {
         None
     }
 
-    /// Shows this device's own Drift in place of the computer the proxy serves.
-    fn show_this_computer(&self) -> Result<(), String> {
+    /// Shows this device's own Drift: in place of the computer the proxy serves, true, or, when that computer has a
+    /// window of its own, by bringing this device's window forward, false, as the computer's page stays open.
+    fn show_this_computer(&self) -> Result<bool, String> {
         Err("this device has no Drift of its own".into())
+    }
+
+    /// Opens the page at `entry`, the computer named `name`, in a window of its own, and shows this device's own
+    /// Drift in the window that showed it.
+    fn open_in_window(&self, entry: &str, name: &str) -> Result<(), String> {
+        let _ = (entry, name);
+        Err("this device has one window".into())
     }
 }
 

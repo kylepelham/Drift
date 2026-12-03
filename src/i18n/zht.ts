@@ -398,6 +398,7 @@ export const drift = {
     "drift.computers.openFailed": "無法切換電腦",
     "drift.computers.tabs": "在側邊欄中顯示為標籤",
     "drift.computers.offline": "無回應",
+    "drift.computers.newWindow": "在新視窗中開啟",
     "drift.connect.nearby": "附近",
     "drift.connect.looking": "正在尋找電腦...",
     "drift.connect.none": "在此網路上找不到電腦。在另一台電腦上開啟遠端存取，或輸入其位址。",

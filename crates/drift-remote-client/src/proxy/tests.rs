@@ -431,6 +431,8 @@ async fn next_launch_restores(proxy: &Proxy) -> String {
 struct Desk {
     shown: std::sync::atomic::AtomicBool,
     id: Option<String>,
+    /// The computers opened in a window of their own, by name; while there is one, its page stays open.
+    windows: Mutex<Vec<String>>,
 }
 
 impl crate::Host for Desk {
@@ -450,8 +452,14 @@ impl crate::Host for Desk {
         self.id.clone()
     }
 
-    fn show_this_computer(&self) -> Result<(), String> {
+    fn show_this_computer(&self) -> Result<bool, String> {
         self.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(self.windows.lock().unwrap().is_empty())
+    }
+
+    fn open_in_window(&self, entry: &str, name: &str) -> Result<(), String> {
+        assert!(entry.contains("/app/enter?secret="), "{entry}");
+        self.windows.lock().unwrap().push(name.into());
         Ok(())
     }
 }
@@ -749,4 +757,58 @@ async fn a_phone_has_no_drift_of_its_own_to_go_back_to() {
     assert!(listed["local"].is_null());
     let refused = call(reqwest::Method::POST, "/local").send().await.unwrap();
     assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_pc_moved_to_its_own_window_stays_chosen_when_this_pc_is_shown() {
+    let authority = Authority::new();
+    let (gateway, _) = asked([5u8; 32], (StatusCode::OK, json!({ "token": "desk-session" })));
+    let address = authority.serve(gateway).await;
+    let desk = Arc::new(Desk::default());
+    let (proxy, base) = desk_proxy(desk.clone()).await;
+    let waiting = proxy.ask(&address.to_string()).await.unwrap();
+    let (id, _) = proxy.answer(&waiting.id).await.unwrap();
+    proxy.computers.lock().unwrap().set_active(None).unwrap();
+    let client = reqwest::Client::new();
+    let call = |path: &str| {
+        client
+            .post(format!("{base}/app/api{path}"))
+            .header("cookie", signed_in())
+    };
+
+    let unknown = call("/window")
+        .json(&json!({ "id": "ab".repeat(32) }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+    assert!(desk.windows.lock().unwrap().is_empty());
+
+    let moved = call("/window").json(&json!({ "id": id })).send().await.unwrap();
+    assert!(moved.status().is_success());
+    assert_eq!(*desk.windows.lock().unwrap(), vec!["PC".to_string()]);
+    assert_eq!(
+        proxy
+            .computers
+            .lock()
+            .unwrap()
+            .active()
+            .map(|computer| computer.id.clone()),
+        Some(id.clone()),
+        "its window opens on it"
+    );
+
+    let left = call("/local").send().await.unwrap();
+    assert!(left.status().is_success());
+    assert!(desk.shown.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(
+        proxy
+            .computers
+            .lock()
+            .unwrap()
+            .active()
+            .map(|computer| computer.id.clone()),
+        Some(id),
+        "its window still shows it, and reloads on it"
+    );
 }

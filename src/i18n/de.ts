@@ -415,6 +415,7 @@ export const drift = {
     "drift.computers.openFailed": "Computer konnte nicht gewechselt werden",
     "drift.computers.tabs": "Als Registerkarten in der Seitenleiste anzeigen",
     "drift.computers.offline": "Antwortet nicht",
+    "drift.computers.newWindow": "In neuem Fenster öffnen",
     "drift.connect.nearby": "In der Nähe",
     "drift.connect.looking": "Suche nach Computern...",
     "drift.connect.none":

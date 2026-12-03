@@ -403,6 +403,7 @@ export const drift = {
     "drift.computers.openFailed": "ไม่สามารถเปลี่ยนคอมพิวเตอร์ได้",
     "drift.computers.tabs": "แสดงเป็นแท็บในแถบด้านข้าง",
     "drift.computers.offline": "ไม่ตอบสนอง",
+    "drift.computers.newWindow": "เปิดในหน้าต่างใหม่",
     "drift.connect.nearby": "ใกล้เคียง",
     "drift.connect.looking": "กำลังค้นหาคอมพิวเตอร์...",
     "drift.connect.none":

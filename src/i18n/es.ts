@@ -411,6 +411,7 @@ export const drift = {
     "drift.computers.openFailed": "No se pudo cambiar de equipo",
     "drift.computers.tabs": "Mostrar como pestañas en la barra lateral",
     "drift.computers.offline": "No responde",
+    "drift.computers.newWindow": "Abrir en una ventana nueva",
     "drift.connect.nearby": "Cercanos",
     "drift.connect.looking": "Buscando equipos...",
     "drift.connect.none":

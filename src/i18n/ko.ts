@@ -405,6 +405,7 @@ export const drift = {
     "drift.computers.openFailed": "컴퓨터를 전환할 수 없습니다",
     "drift.computers.tabs": "사이드바에 탭으로 표시",
     "drift.computers.offline": "응답하지 않음",
+    "drift.computers.newWindow": "새 창에서 열기",
     "drift.connect.nearby": "근처",
     "drift.connect.looking": "컴퓨터 찾는 중...",
     "drift.connect.none":

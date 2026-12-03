@@ -2,6 +2,8 @@
 //! app reaches one (`drift-remote-client`): a proxy on 127.0.0.1 that pins it serves this build's UI and passes the UI's
 //! requests to it with this PC's session. Switching to it points the window at the proxy; switching back returns the
 //! window to the page it left, so this PC's own Drift picks up where it was. The proxy starts on first use only.
+//! A linked computer can instead have a window of its own (`computer`): the main window then stays on this PC, and
+//! opening that computer from anywhere shows its window. The proxy reaches one computer at a time, so there is one.
 
 use std::borrow::Cow;
 use std::net::Ipv4Addr;
@@ -11,10 +13,13 @@ use std::sync::{Arc, Mutex};
 use drift_remote_client::computers::Computers;
 use drift_remote_client::{Host, pc, proxy};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-/// The main window's way to other computers: the proxy once started, and the page to come back to.
+/// The label of the window a linked computer has of its own.
+const WINDOW: &str = "computer";
+
+/// The main window's way to other computers: the proxy once started, and the page to come back to while it is away.
 pub(crate) struct Linked {
     data: PathBuf,
     proxy: tokio::sync::OnceCell<proxy::Proxy>,
@@ -112,13 +117,82 @@ impl Host for Desktop {
         Some(pc::hex(&access.authority()))
     }
 
-    fn show_this_computer(&self) -> Result<(), String> {
-        let home = self.home.lock().unwrap().clone();
-        let home = home.ok_or("this window never left this PC")?;
+    fn show_this_computer(&self) -> Result<bool, String> {
         let window = self.app.get_webview_window("main").ok_or("the main window is closed")?;
+        let home = self.home.lock().unwrap().take();
+        let Some(home) = home else {
+            // The main window never left this PC, so the computer asking is in its own window.
+            bring_forward(&window);
+            return Ok(false);
+        };
 
-        window.navigate(home).map_err(|error| error.to_string())
+        window.navigate(home).map_err(|error| error.to_string())?;
+        Ok(true)
     }
+
+    fn open_in_window(&self, entry: &str, name: &str) -> Result<(), String> {
+        let entry: Url = entry.parse().map_err(|error: url::ParseError| error.to_string())?;
+        open_window(&self.app, entry, name)?;
+        let home = self.home.lock().unwrap().take();
+        match (home, self.app.get_webview_window("main")) {
+            (Some(home), Some(main)) => main.navigate(home).map_err(|error| error.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Shows the computer at `entry` in its own window, opening the window beside the main one the first time.
+fn open_window(app: &AppHandle, entry: Url, name: &str) -> Result<(), String> {
+    let title = format!("{name} - Drift");
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.set_title(&title);
+        window.navigate(entry).map_err(|error| error.to_string())?;
+        bring_forward(&window);
+        return Ok(());
+    }
+
+    let main = app.get_webview_window("main");
+    let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(entry))
+        .title(title)
+        .min_inner_size(900.0, 600.0)
+        .decorations(false)
+        .disable_drag_drop_handler()
+        .theme(Some(tauri::Theme::Dark))
+        .background_color(tauri::window::Color(0x14, 0x15, 0x17, 0xff));
+    match main.as_ref().map(beside) {
+        Some(Some((x, y, width, height))) => builder = builder.position(x, y).inner_size(width, height),
+        _ => builder = builder.inner_size(1280.0, 820.0).center(),
+    }
+
+    let window = builder.build().map_err(|error| error.to_string())?;
+    bring_forward(&window);
+    Ok(())
+}
+
+/// Where a new computer window opens: the main window's size, offset a little so both show, in logical pixels.
+fn beside(main: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
+    let scale = main.scale_factor().ok()?;
+    let position = main.outer_position().ok()?.to_logical::<f64>(scale);
+    let size = main.inner_size().ok()?.to_logical::<f64>(scale);
+    Some((position.x + 32.0, position.y + 32.0, size.width, size.height))
+}
+
+fn bring_forward(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// Closing the main window quits Drift as before: the computer window closes with it.
+pub(crate) fn close_with_main(main: &WebviewWindow) {
+    let app = main.app_handle().clone();
+    main.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event
+            && let Some(window) = app.get_webview_window(WINDOW)
+        {
+            let _ = window.close();
+        }
+    });
 }
 
 fn secret() -> [u8; 32] {
@@ -215,12 +289,26 @@ pub(crate) async fn computers_cancel(
     Ok(())
 }
 
-/// Reaches a linked computer, then shows its Drift in the main window in place of this PC's.
+/// Reaches a linked computer, then shows its Drift in the main window in place of this PC's, or in the computer
+/// window while there is one.
 #[tauri::command]
 pub(crate) async fn computers_open(app: AppHandle, linked: tauri::State<'_, Linked>, id: String) -> Result<(), String> {
     let proxy = linked.proxy(&app).await?;
     let computer = proxy.computers.lock().unwrap().get(&id).cloned();
     let computer = computer.ok_or("that computer is not linked")?;
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let shown = proxy
+            .computers
+            .lock()
+            .unwrap()
+            .active()
+            .is_some_and(|active| active.id == id);
+        if shown {
+            bring_forward(&window);
+            return Ok(());
+        }
+        return proxy.open_in_window(&computer).await;
+    }
     proxy.connect(&computer).await.map_err(|error| error.to_string())?;
 
     let window = app.get_webview_window("main").ok_or("the main window is closed")?;
@@ -234,14 +322,38 @@ pub(crate) async fn computers_open(app: AppHandle, linked: tauri::State<'_, Link
     window.navigate(entry).map_err(|error| error.to_string())
 }
 
-/// Unlinks a computer, signing this PC out of it when it can be reached.
+/// Reaches a linked computer and shows its Drift in a window of its own; the main window stays on this PC.
+#[tauri::command]
+pub(crate) async fn computers_open_window(
+    app: AppHandle,
+    linked: tauri::State<'_, Linked>,
+    id: String,
+) -> Result<(), String> {
+    let proxy = linked.proxy(&app).await?;
+    let computer = proxy.computers.lock().unwrap().get(&id).cloned();
+    let computer = computer.ok_or("that computer is not linked")?;
+
+    proxy.open_in_window(&computer).await
+}
+
+/// Unlinks a computer, signing this PC out of it when it can be reached; its window, if it has one, closes.
 #[tauri::command]
 pub(crate) async fn computers_forget(
     app: AppHandle,
     linked: tauri::State<'_, Linked>,
     id: String,
 ) -> Result<(), String> {
-    linked.proxy(&app).await?.forget(&id);
+    let proxy = linked.proxy(&app).await?;
+    let shown = proxy
+        .computers
+        .lock()
+        .unwrap()
+        .active()
+        .is_some_and(|computer| computer.id == id);
+    proxy.forget(&id);
+    if shown && let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.close();
+    }
 
     Ok(())
 }

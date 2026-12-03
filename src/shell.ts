@@ -5,6 +5,8 @@ import { isRemoteRuntime } from "./runtime";
 export type ShellInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 export type ShellWindow = {
+    /** `main`, or `computer` for the window a linked computer has of its own. */
+    label: string;
     minimize(): void;
     toggleMaximize(): void;
     close(): void;

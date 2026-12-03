@@ -407,6 +407,7 @@ export const drift = {
     "drift.computers.openFailed": "コンピューターを切り替えられませんでした",
     "drift.computers.tabs": "サイドバーにタブとして表示",
     "drift.computers.offline": "応答なし",
+    "drift.computers.newWindow": "新しいウィンドウで開く",
     "drift.connect.nearby": "近い",
     "drift.connect.looking": "コンピューターを探しています...",
     "drift.connect.none":

@@ -415,6 +415,7 @@ export const drift = {
     "drift.computers.openFailed": "Impossible de changer d'ordinateur",
     "drift.computers.tabs": "Afficher sous forme d'onglets dans la barre latérale",
     "drift.computers.offline": "Ne répond pas",
+    "drift.computers.newWindow": "Ouvrir dans une nouvelle fenêtre",
     "drift.connect.nearby": "Proximité",
     "drift.connect.looking": "Recherche d'ordinateurs...",
     "drift.connect.none":

@@ -408,6 +408,7 @@ export const drift = {
     "drift.computers.openFailed": "Nije moguće promijeniti računar",
     "drift.computers.tabs": "Prikaži kao kartice u bočnoj traci",
     "drift.computers.offline": "Nema odgovora",
+    "drift.computers.newWindow": "Otvori u novom prozoru",
     "drift.connect.nearby": "Blizu",
     "drift.connect.looking": "Pretraživanje računara...",
     "drift.connect.none":

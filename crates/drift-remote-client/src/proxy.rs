@@ -253,11 +253,19 @@ impl Shared {
         });
     }
 
-    /// Leaves the PC requests went to for this device's own Drift, which the next launch also opens on.
+    /// Leaves the PC requests went to for this device's own Drift, which the next launch also opens on; a PC open in
+    /// a window of its own stays chosen.
     pub fn leave(&self) -> Result<(), String> {
-        self.host.show_this_computer()?;
-        let _ = self.computers.lock().unwrap().set_active(None);
+        if self.host.show_this_computer()? {
+            let _ = self.computers.lock().unwrap().set_active(None);
+        }
         Ok(())
+    }
+
+    /// Reaches a linked PC and shows it in a window of its own.
+    pub async fn open_in_window(&self, computer: &Computer) -> Result<(), String> {
+        self.connect(computer).await.map_err(|error| error.to_string())?;
+        self.host.open_in_window(&self.entry(), &computer.name)
     }
 
     /// How the PC lists this device, read off the async threads.

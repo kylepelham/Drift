@@ -183,6 +183,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         computers::computers_answer,
         computers::computers_cancel,
         computers::computers_open,
+        computers::computers_open_window,
         computers::computers_forget,
         ui_state::ui_state_initialize,
         ui_state::ui_state_snapshot,
@@ -198,8 +199,8 @@ fn reveal_running(app: &tauri::AppHandle) {
     if !WINDOW_REVEALED.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    if let Some(window) = app.webview_windows().values().next() {
-        reveal_main_window(window);
+    if let Some(window) = app.get_webview_window("main") {
+        reveal_main_window(&window);
     }
 }
 
@@ -247,6 +248,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let start_remote = remote_access.should_start();
     app.manage(remote_access);
     app.manage(computers::Linked::new(data_dir.clone()));
+    computers::close_with_main(&launch_window);
     if start_remote {
         let app = app.handle().clone();
         tauri::async_runtime::spawn(async move {

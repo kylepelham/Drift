@@ -1,7 +1,7 @@
 {
     "identifier": "remote-computer",
-    "description": "Another computer's Drift, shown in the main window through this PC's local proxy (src-tauri/src/computers.rs): it may move, size and zoom the window and open web links in this PC's browser, and nothing else of this PC.",
-    "windows": ["main"],
+    "description": "Another computer's Drift, shown in the main window or its own computer window through this PC's local proxy (src-tauri/src/computers.rs): it may move, size and zoom the window and open web links in this PC's browser, and nothing else of this PC.",
+    "windows": ["main", "computer"],
     "remote": {
         "urls": ["http://127.0.0.1:*"]
     },

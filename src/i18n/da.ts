@@ -409,6 +409,7 @@ export const drift = {
     "drift.computers.openFailed": "Kunne ikke skifte computer",
     "drift.computers.tabs": "Vis som faner i sidestjælken",
     "drift.computers.offline": "Svarer ikke",
+    "drift.computers.newWindow": "Åbn i nyt vindue",
     "drift.connect.nearby": "Tæt på",
     "drift.connect.looking": "Søger efter computere...",
     "drift.connect.none":

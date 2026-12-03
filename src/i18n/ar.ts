@@ -401,6 +401,7 @@ export const drift = {
     "drift.computers.openFailed": "تعذر تبديل الحاسوب",
     "drift.computers.tabs": "عرض كعلامات تبويب في الشريط الجانبي",
     "drift.computers.offline": "لا يستجيب",
+    "drift.computers.newWindow": "فتح في نافذة جديدة",
     "drift.connect.nearby": "القريب منك",
     "drift.connect.looking": "البحث عن الحواسيب...",
     "drift.connect.none":

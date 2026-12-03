@@ -23,6 +23,7 @@ pub(super) fn routes() -> Router<Proxy> {
         .route("/use", post(use_computer))
         .route("/forget", post(forget))
         .route("/local", post(local))
+        .route("/window", post(window))
 }
 
 #[derive(Deserialize)]
@@ -123,6 +124,19 @@ async fn forget(State(proxy): State<Proxy>, Json(body): Json<Id>) -> Response {
 
 async fn local(State(proxy): State<Proxy>) -> Response {
     match proxy.leave() {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => refuse(&error),
+    }
+}
+
+/// Moves a PC to a window of its own; the window that asked shows this device's own Drift again.
+async fn window(State(proxy): State<Proxy>, Json(body): Json<Id>) -> Response {
+    let computer = proxy.computers.lock().unwrap().get(&body.id).cloned();
+    let Some(computer) = computer else {
+        return refuse("that computer is not linked");
+    };
+
+    match proxy.open_in_window(&computer).await {
         Ok(()) => Json(json!({ "ok": true })).into_response(),
         Err(error) => refuse(&error),
     }

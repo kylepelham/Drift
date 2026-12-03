@@ -409,6 +409,7 @@ export const drift = {
     "drift.computers.openFailed": "Не вдалося змінити комп'ютер",
     "drift.computers.tabs": "Показати як вкладки в бічній панелі",
     "drift.computers.offline": "Не відповідає",
+    "drift.computers.newWindow": "Відкрити в новому вікні",
     "drift.connect.nearby": "Поруч",
     "drift.connect.looking": "Пошук комп'ютерів...",
     "drift.connect.none":

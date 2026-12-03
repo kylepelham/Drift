@@ -1,10 +1,11 @@
-/** Switching the desktop's main window between this PC's Drift and the Drift on a linked computer. On this PC the
- * shell does it (src-tauri/src/computers.rs); on another computer, shown through the shell's local proxy, the proxy's
- * own API does, and reports which PC it can return to. A phone's proxy has no PC of its own, so it offers no switcher. */
+/** Switching the desktop's main window between this PC's Drift and the Drift on a linked computer, or giving a linked
+ * computer a window of its own. On this PC the shell does it (src-tauri/src/computers.rs); on another computer, shown
+ * through the shell's local proxy, the proxy's own API does, and reports which PC it can return to. A phone's proxy
+ * has no PC of its own, so it offers no switcher. */
 
+import { shellInvoke, shellWindow } from "../shell";
 import { appConnector } from "../app/api";
 import { isAppRuntime } from "../runtime";
-import { shellInvoke } from "../shell";
 
 export type LinkedComputer = {
     id: string;
@@ -42,8 +43,10 @@ export type ComputerSwitcher = {
     online(): Promise<string[]>;
     /** Shows a linked computer's Drift in this window. */
     open(id: string): Promise<void>;
-    /** Shows this PC's own Drift again. */
+    /** Shows this PC's own Drift again: in this window, or by bringing the main window forward from a computer's own. */
     home(): Promise<void>;
+    /** Shows a linked computer in a window of its own, leaving this one on this PC; absent in that window. */
+    openWindow?(id: string): Promise<unknown>;
     /** Finds computers and asks one to accept this PC; a computer it accepted is then opened. */
     connector: Connector;
     /** Unlinks a computer, signing this PC out of it. */
@@ -76,6 +79,7 @@ function shellSwitcher(invoke: NonNullable<ReturnType<typeof shellInvoke>>): Com
         online: () => invoke<string[]>("computers_online"),
         open: (id) => invoke("computers_open", { id }),
         home: async () => {},
+        openWindow: (id) => invoke("computers_open_window", { id }),
         connector: {
             nearby: () => invoke<NearbyComputer[]>("computers_nearby"),
             ask: (address) => invoke<WaitingComputer>("computers_ask", { address }),
@@ -88,6 +92,7 @@ function shellSwitcher(invoke: NonNullable<ReturnType<typeof shellInvoke>>): Com
 
 function proxySwitcher(current: string | undefined): ComputerSwitcher {
     const showChosen = () => window.location.replace("/app");
+    const ownWindow = shellWindow()?.label === "computer";
     return {
         current,
         list: () => proxyCall<ProxyComputers>("GET", "/computers"),
@@ -100,10 +105,13 @@ function proxySwitcher(current: string | undefined): ComputerSwitcher {
         home: async () => {
             await proxyCall("POST", "/local");
         },
+        openWindow: ownWindow ? undefined : (id) => proxyCall("POST", "/window", { id }),
         connector: appConnector,
         forget: async (id) => {
             await proxyCall("POST", "/forget", { id });
-            if (id === current) await proxyCall("POST", "/local");
+            if (id !== current) return;
+            await proxyCall("POST", "/local");
+            if (ownWindow) shellWindow()?.close();
         },
     };
 }

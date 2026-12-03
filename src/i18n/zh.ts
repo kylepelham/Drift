@@ -396,6 +396,7 @@ export const drift = {
     "drift.computers.openFailed": "无法切换电脑",
     "drift.computers.tabs": "在边栏中显示为标签页",
     "drift.computers.offline": "未响应",
+    "drift.computers.newWindow": "在新窗口中打开",
     "drift.connect.nearby": "附近",
     "drift.connect.looking": "正在查找电脑...",
     "drift.connect.none": "在此网络上未找到电脑。请在另一台电脑上开启远程访问，或输入其地址。",

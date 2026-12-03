@@ -2,12 +2,12 @@ import { createResource, createSignal, For, onCleanup, onMount, Show, type Acces
 import { computerSwitcher, type ComputerSwitcher, type LinkedComputer } from "../state/computers";
 import { appKeyFree, computerDigit, formatCombo, onKeybind } from "../state/keybinds";
 import { activateModal, closeOnBackdropPointerDown } from "./modal";
+import { IconCheck, IconExternalLink } from "./icons";
 import { ConnectComputer } from "./connect-computer";
 import { fixedMenuPosition } from "../state/zoom";
 import { MenuSurface } from "./menu-surface";
 import { Portal } from "solid-js/web";
 import { useEngine } from "../engine";
-import { IconCheck } from "./icons";
 import { DriftLogo } from "./logo";
 import { t } from "../state/i18n";
 
@@ -25,6 +25,8 @@ export type Switching = {
     refetch: () => void;
     /** Shows a linked computer, or this PC for undefined. */
     show(id: string | undefined): Promise<void>;
+    /** Gives a linked computer a window of its own; absent where this window is that one. */
+    openWindow?(id: string): Promise<void>;
     setTabs(on: boolean): Promise<void>;
 };
 
@@ -57,6 +59,19 @@ export function createSwitching(): Accessor<Switching | undefined> {
                 setSwitching("");
             }
         },
+        openWindow: switcher.openWindow
+            ? async (id) => {
+                  if (switching()) return;
+                  setSwitching(id);
+                  try {
+                      await switcher.openWindow?.(id);
+                  } catch (cause) {
+                      failed(cause);
+                  } finally {
+                      setSwitching("");
+                  }
+              }
+            : undefined,
         async setTabs(on) {
             const before = listed();
             if (before) mutate({ ...before, tabs: on });
@@ -172,6 +187,13 @@ function Switcher(props: { switching: Switching }) {
                                     shortcut={placeShortcut(index() + 2)}
                                     chosen={computer.id === switcher().current}
                                     onClick={() => choose(computer.id)}
+                                    onWindow={
+                                        props.switching.openWindow &&
+                                        (() => {
+                                            setMenu(undefined);
+                                            void props.switching.openWindow?.(computer.id);
+                                        })
+                                    }
                                 />
                             )}
                         </For>
@@ -211,27 +233,49 @@ function Switcher(props: { switching: Switching }) {
     );
 }
 
-function Choice(props: { label: string; shortcut?: string; chosen: boolean; onClick: () => void }) {
+/** A computer in the menu; `onWindow` adds a button that opens it in a window of its own. */
+function Choice(props: {
+    label: string;
+    shortcut?: string;
+    chosen: boolean;
+    onClick: () => void;
+    onWindow?: () => void;
+}) {
     return (
-        <button
-            role="menuitemradio"
-            aria-checked={props.chosen}
-            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-raised hover:text-ink"
-            classList={{ "text-ink": props.chosen, "text-ink-muted": !props.chosen }}
-            onClick={() => props.onClick()}
-        >
-            <span class="min-w-0 flex-1 truncate">{props.label}</span>
-            <Show when={props.shortcut}>
-                <span class="shrink-0 text-[length:calc(0.68rem*var(--ui-text-scale,1))] text-ink-faint">
-                    {props.shortcut}
-                </span>
-            </Show>
-            <span class="flex size-3.5 shrink-0 items-center">
-                <Show when={props.chosen}>
-                    <IconCheck class="size-3.5" />
+        <div class="flex items-center gap-0.5">
+            <button
+                role="menuitemradio"
+                aria-checked={props.chosen}
+                class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-raised hover:text-ink"
+                classList={{ "text-ink": props.chosen, "text-ink-muted": !props.chosen }}
+                onClick={() => props.onClick()}
+            >
+                <span class="min-w-0 flex-1 truncate">{props.label}</span>
+                <Show when={props.shortcut}>
+                    <span class="shrink-0 text-[length:calc(0.68rem*var(--ui-text-scale,1))] text-ink-faint">
+                        {props.shortcut}
+                    </span>
                 </Show>
-            </span>
-        </button>
+                <span class="flex size-3.5 shrink-0 items-center">
+                    <Show when={props.chosen}>
+                        <IconCheck class="size-3.5" />
+                    </Show>
+                </span>
+            </button>
+            <Show when={props.onWindow}>
+                {(open) => (
+                    <button
+                        role="menuitem"
+                        class="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-raised hover:text-ink"
+                        title={t("drift.computers.newWindow")}
+                        aria-label={`${t("drift.computers.newWindow")}: ${props.label}`}
+                        onClick={() => open()()}
+                    >
+                        <IconExternalLink class="size-3.5" />
+                    </button>
+                )}
+            </Show>
+        </div>
     );
 }
 

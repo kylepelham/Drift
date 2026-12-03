@@ -72,9 +72,20 @@ kept in `computers.json` in the app data folder. Opening a computer that cannot 
 was and says why. One that stops answering while it is open shows the connection error with **Retry** and **Switch
 computer**, which opens the computers page: **This PC**, the linked computers, and the computers nearby.
 
+A linked computer can have a window of its own instead, so this PC's Drift and another computer's sit side by side: the
+window button beside the computer in the menu opens it there (`computers_open_window`, or the proxy's `/app/api/window`
+from a computer shown in the main window, which then goes back to this PC). The main window stays on this PC, and
+choosing that computer from anywhere, its tab or shortcut included, shows its window. Choosing **This PC** in the
+computer's window brings the main window forward and leaves the computer's page open (`Host::show_this_computer`
+answers false, so the proxy keeps it chosen). The proxy reaches one computer at a time, so there is one such window,
+labelled `computer`; choosing another linked computer in it shows that one there. It opens the main window's size, a
+little offset, titled with the computer's name. Closing the main window closes it too, so Drift still quits, and
+forgetting the computer it shows closes it.
+
 A page from the proxy runs as a remote one (`/app`), so `src/shell.ts` hands it the window controls, zoom and the
 link opener only, never this PC's commands, engine or events. The `remote-computer` capability grants
-`http://127.0.0.1:*` exactly those: minimize, maximize, close, drag, zoom, the event listening the window's resize
+`http://127.0.0.1:*` in the main and computer windows exactly those: minimize, maximize, close, drag, zoom, the event
+listening the window's resize
 state needs, and opening `http` and `https` links in this PC's browser. A link that would still take the window to a
 web page (any `http` or `https` host but this PC's own) opens in the browser instead; the shell's navigation guard
 (`computers::navigation_guard`) refuses the navigation.

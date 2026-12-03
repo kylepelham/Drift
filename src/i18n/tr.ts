@@ -409,6 +409,7 @@ export const drift = {
     "drift.computers.openFailed": "Bilgisayar değiştirilemedi",
     "drift.computers.tabs": "Kenar çubuğunda sekmeler olarak göster",
     "drift.computers.offline": "Yanıt vermiyor",
+    "drift.computers.newWindow": "Yeni pencerede aç",
     "drift.connect.nearby": "Yakında",
     "drift.connect.looking": "Bilgisayarlar aranıyor...",
     "drift.connect.none":
