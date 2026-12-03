@@ -8,7 +8,7 @@ use super::oauth::sha256;
 
 pub const BETAS: &str = "oauth-2025-04-20,interleaved-thinking-2025-05-14";
 const IDENTITY: &str = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
-const VERSION: &str = "2.1.280";
+const VERSION: &str = "2.1.335";
 const ENTRYPOINT: &str = "sdk-cli";
 const SALT: &str = "59cf53e54c78";
 const SALT_POSITIONS: [usize; 3] = [4, 7, 20];
@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(system.len(), 3);
         let billing = system[0]["text"].as_str().unwrap();
         assert!(
-            billing.starts_with("x-anthropic-billing-header: cc_version=2.1.280."),
+            billing.starts_with("x-anthropic-billing-header: cc_version=2.1.335."),
             "{billing}"
         );
         assert!(billing.contains("cc_entrypoint=sdk-cli; cch="));
