@@ -8,11 +8,11 @@ edition = "2024"
 workspace = true
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 # `devtools` keeps the inspector available in release builds behind the Ctrl+Shift+I shortcut.
-tauri = { version = "2", features = ["devtools"] }
+tauri = { version = "2.13", features = ["devtools"] }
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
@@ -63,8 +63,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Registry"] }
 # DirectWrite lists the installed fonts for Settings' font pickers.
-windows = { version = "0.61", features = ["Win32_Graphics_DirectWrite"] }
-webview2-com = "0.38.2"
+windows = { version = "0.62", features = ["Win32_Graphics_DirectWrite"] }
+webview2-com = "0.39"
 
 # rustls-webpki is imported by its library name, webpki, which machete does not map back.
 [package.metadata.cargo-machete]

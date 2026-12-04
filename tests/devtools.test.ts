@@ -31,7 +31,7 @@ test("the shortcut is desktop-only and inert without the Tauri bridge", () => {
 
 test("release builds keep the devtools feature and command wired", async () => {
     const cargo = await Bun.file("src-tauri/Cargo.toml").text();
-    expect(cargo).toMatch(/tauri = \{ version = "2", features = \["devtools"\] \}/);
+    expect(cargo).toMatch(/tauri = \{ version = "2(\.\d+)*", features = \["devtools"\] \}/);
     const main = await Bun.file("src-tauri/src/main.rs").text();
     expect(main).toContain("fn open_webview_devtools(window: tauri::WebviewWindow)");
     expect(main).toContain("open_webview_devtools,");
