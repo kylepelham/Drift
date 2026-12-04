@@ -12,6 +12,7 @@ pub mod compaction;
 mod convert;
 pub mod drive;
 mod early;
+pub mod front;
 mod generation;
 mod oneshot;
 pub(crate) mod plans;

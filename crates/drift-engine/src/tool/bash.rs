@@ -187,7 +187,8 @@ impl Bash {
         }
     }
 
-    /// Runs the command until it exits, is stopped, or reaches its limit, where it moves to the background.
+    /// Runs the command until it exits, is stopped, or reaches its limit or the user's move, where it goes on in the
+    /// background.
     async fn foreground(&self, context: &Context, input: &Value, mut started: Started, directory: &Path) -> Output {
         let limit = limit_for(context, input);
         let began = std::time::SystemTime::now();
@@ -199,6 +200,10 @@ impl Bash {
             .join(format!("{}.log", super::call_file_name(&context.call_id)));
         let mut spool = Spool::new(Some(path));
 
+        let movable = context
+            .engine
+            .fronts
+            .movable(&context.session_id, &context.call_id, None);
         let running = &mut started.running;
         let ended = {
             let collecting = bounded(
@@ -206,14 +211,26 @@ impl Bash {
                 collect(&mut running.child, &mut running.pipes, &mut spool, &context.progress),
             );
             tokio::select! {
-                ended = collecting => ended.unwrap_or(Ended::TimedOut),
-                () = context.abort.cancelled() => Ended::Stopped,
+                ended = collecting => Some(ended.unwrap_or(Ended::TimedOut)),
+                () = context.abort.cancelled() => Some(Ended::Stopped),
+                () = movable.moved.cancelled() => None,
             }
         };
+        drop(movable);
 
+        let Some(ended) = ended else {
+            let why = "The user moved it to the background while it ran.".to_string();
+            return background::moved(context, started, spool.finish(), limit, why).await;
+        };
         if matches!(ended, Ended::TimedOut) && context.engine.shell_handoff() {
-            let cut = asked_timeout(input).filter(|asked| limit.is_some_and(|limit| *asked > limit));
-            return background::moved(context, started, spool.finish(), limit, cut).await;
+            let seconds = limit.map_or(0, |limit| limit.as_secs());
+            let cut = asked_timeout(input)
+                .filter(|asked| limit.is_some_and(|limit| *asked > limit))
+                .map_or_else(String::new, |asked| {
+                    format!(" Its `timeout` of {} s was cut to the user's limit.", asked.as_secs())
+                });
+            let why = format!("It was still running after {seconds} s, so it moved to the background.{cut}");
+            return background::moved(context, started, spool.finish(), limit, why).await;
         }
         if !matches!(ended, Ended::Exited { lingering: false, .. }) {
             kill_tree(&running.tree, &mut running.child).await;

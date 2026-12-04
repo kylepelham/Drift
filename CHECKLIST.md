@@ -557,6 +557,8 @@ From a whole-system review and two weeks of `drift.db` (162,000 tool calls).
 - [x] Each step loads its history without sorting every part's JSON (ordered by message id from its index): 13 to 5 ms at 4.7 MB
 - [x] Drop-downs work in the browser pane: a press on a `<select>` opens its list drawn in the page, chosen by click or keys, in Chrome, Edge, Firefox and Camoufox
 - [x] Google AI Pro/Ultra sign-in through Antigravity: its Gemini models from the account's live list as `antigravity-*`, a suspension shown with its appeal link, spent quota moving to another account
+- [x] Move a running command or subagent to the background (To background on its row) so the turn carries on, or bring a background one to the front (To front on its row or dock entry) so the turn waits for it before its next step
+- [x] `/btw <question>`: a side question on the conversation's context, answered in a panel above the composer while the agent keeps working; nothing joins the conversation
 - [x] A linked computer opens in a window of its own (the window button beside it in the computer menu): the main window stays on this PC, choosing the computer anywhere shows its window, and This PC there brings the main window forward
 
 ## Readability and tooling pass

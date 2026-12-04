@@ -1,31 +1,10 @@
 use super::*;
-
-/// A shell line that blocks until `flag` exists, then prints `arrived`.
-fn wait_for(flag: &std::path::Path) -> String {
-    let flag = flag.to_string_lossy().replace('\\', "/");
-    match crate::tool::bash::Bash::detect().shell() {
-        crate::tool::bash::Shell::Bash(_) => format!("while [ ! -f '{flag}' ]; do sleep 0.1; done; echo arrived"),
-        crate::tool::bash::Shell::PowerShell(_) => {
-            format!("while (-not (Test-Path '{flag}')) {{ Start-Sleep -Milliseconds 100 }}; Write-Output arrived")
-        }
-    }
-}
+use crate::session::turn::tests::wait_for;
 
 fn waits_for(flag: &std::path::Path) -> Vec<Chunk> {
     let input =
         json!({ "command": wait_for(flag), "background": true, "wake": true, "description": "Wait for the flag" });
     tool_call("bash", &input.to_string())
-}
-
-/// As `until`, but long enough for shells that start slowly on a loaded Windows machine.
-async fn until_started(what: &str, done: impl Fn() -> bool) {
-    for _ in 0..3000 {
-        if done() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("never: {what}");
 }
 
 fn parts_of(h: &Harness, session_id: &str) -> Vec<Part> {

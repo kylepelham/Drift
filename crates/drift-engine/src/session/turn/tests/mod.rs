@@ -12,6 +12,7 @@ use super::*;
 mod accounts;
 mod admission_receipts;
 mod agents;
+mod asides;
 mod attachments;
 mod auto_accept;
 mod cache_affinity;
@@ -22,6 +23,7 @@ mod conversation;
 mod credentials;
 mod effort_marks;
 mod file_history;
+mod fronts;
 mod grants;
 mod image_generation;
 mod images;
@@ -166,6 +168,30 @@ pub(crate) fn tool_call(name: &str, input: &str) -> Vec<Chunk> {
             name: name.into(),
         },
         Chunk::ToolInputDelta(input.into()),
+        Chunk::BlockStop,
+        Chunk::Stop(StopReason::ToolUse),
+    ]
+}
+
+/// A shell line that blocks until `flag` exists, then prints `arrived`.
+pub(crate) fn wait_for(flag: &std::path::Path) -> String {
+    let flag = flag.to_string_lossy().replace('\\', "/");
+    match crate::tool::bash::Bash::detect().shell() {
+        crate::tool::bash::Shell::Bash(_) => format!("while [ ! -f '{flag}' ]; do sleep 0.1; done; echo arrived"),
+        crate::tool::bash::Shell::PowerShell(_) => {
+            format!("while (-not (Test-Path '{flag}')) {{ Start-Sleep -Milliseconds 100 }}; Write-Output arrived")
+        }
+    }
+}
+
+/// A call with its own id, for a reply that makes more than one call of the same tool.
+pub(crate) fn call(id: &str, name: &str, input: &serde_json::Value) -> Vec<Chunk> {
+    vec![
+        Chunk::ToolUseStart {
+            id: id.into(),
+            name: name.into(),
+        },
+        Chunk::ToolInputDelta(input.to_string()),
         Chunk::BlockStop,
         Chunk::Stop(StopReason::ToolUse),
     ]

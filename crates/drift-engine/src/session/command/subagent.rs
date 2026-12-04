@@ -239,7 +239,7 @@ impl Engine {
             submission_id: None,
             worktree: false,
         };
-        if let Err(failure) = self.admit_worker(&task, prompt, scope.child_token()).await {
+        if let Err(failure) = self.admit_worker(&task, prompt, scope.child_token(), None).await {
             // The user hears why it could not start; the conversation never heard of it, so nothing is owed.
             let _ = self.store.mark_task_delivered(&task.id);
             self.publish_task(&task.id);

@@ -5,6 +5,7 @@ import { activeWorkspace, archiveSession } from "../state/workspaces";
 import { selectedSession, selectSession } from "../state/selection";
 import { composerChoice, restoreReverted } from "./revert";
 import { setTheme, theme, themes } from "../state/theme";
+import { settleAside, startAside } from "../state/aside";
 import { prefsFor, seedPrefs } from "../state/prefs";
 import { emitThreadArchived } from "../plugins";
 import { archiveFailed } from "./workspaces";
@@ -72,6 +73,13 @@ const builtins: SlashItem[] = [
         needsLiveConversation: true,
         requiredArgs: true,
         usage: "[seq|async] [model] <prompt>",
+    },
+    {
+        name: "btw",
+        description: "drift.slash.btw",
+        needsSession: true,
+        requiredArgs: true,
+        usage: "<question>",
     },
     {
         name: "busy",
@@ -184,6 +192,8 @@ function runSessionSlash(engine: Engine, current: string, name: string, args: st
             return spawnSession(engine, current, args);
         case "subagent":
             return startSubagent(engine, current, args);
+        case "btw":
+            return askAside(engine, current, args);
         case "busy":
             return keepBusy(engine, current, args);
         case "archive":
@@ -228,6 +238,23 @@ async function startSubagent(engine: Engine, current: string, args: string) {
             resolveModel(engine.state, prefsFor(current, savedChoice(engine.state, current)).model),
         );
     await engine.actions.startSubagent(current, args);
+}
+
+/** `/btw <question>`: answered above the composer from the conversation's context; the conversation never sees it. */
+async function askAside(engine: Engine, current: string, args: string) {
+    const question = args.trim();
+    if (!question) {
+        engine.actions.notice({ message: t("drift.slash.btw.required"), variant: "warning" });
+        return;
+    }
+
+    const id = startAside(current, question);
+    try {
+        const { answer } = await engine.actions.askAside(current, question);
+        settleAside(id, { answer });
+    } catch (cause) {
+        settleAside(id, { error: cause instanceof Error ? cause.message : String(cause) });
+    }
 }
 
 /** `/busy 12` keeps twelve of the chat's background subagents working; `/busy off` stops counting. */

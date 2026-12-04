@@ -10,7 +10,10 @@ use super::{Ask, Context, Output, RunFuture, Tool, ToolError, required_str};
 use crate::config::AgentKind;
 use crate::event::Event;
 use crate::llm::ToolSpec;
-use crate::session::tasks::{Attempt, Claimant, Mode, TaskRecord, TaskState, clip, last_attempt, resolve_mode};
+use crate::session::front::MOVED;
+use crate::session::tasks::{
+    Attempt, Claimant, InFront, Mode, TaskRecord, TaskState, clip, last_attempt, resolve_mode,
+};
 use crate::session::turn::Prompt;
 use crate::session::types::{Part, Visibility};
 use crate::store::{Launch, NewSession, NewTask};
@@ -165,14 +168,18 @@ impl Tool for Task {
                 submission_id: None,
                 worktree: false,
             };
-            // Its own stop: a background worker's descends from its owner's scope, a foreground one's from this call.
-            let token = if mode == Mode::Background {
-                scope.child_token()
-            } else {
-                ctx.abort.child_token()
+            // Its own stop descends from its owner's scope; one in front also stops with this call while it is there.
+            let token = scope.child_token();
+            // Only a conversation's own subagents may go on in the background; a subagent's run in front of it.
+            let movable = (mode == Mode::Foreground && parent.visibility == Visibility::Sibling)
+                .then(|| ctx.engine.fronts.movable(&ctx.session_id, &ctx.call_id, Some(&task.id)));
+            let front = InFront {
+                stop: &ctx.abort,
+                moved: movable.as_ref().map(|movable| &movable.moved),
             };
-            match ctx.engine.admit_worker(&task, prompt, token).await {
+            match ctx.engine.admit_worker(&task, prompt, token, Some(front)).await {
                 Ok(None) => Ok(receipt(&task)),
+                Ok(Some(MOVED)) => Ok(moved_receipt(ctx, &task.id)?),
                 Ok(Some(outcome)) => own_result(ctx, &task.id, outcome),
                 // It could not start: this call's failed result is how the parent hears of it.
                 Err(_) => own_result(ctx, &task.id, "failed"),
@@ -439,6 +446,22 @@ fn receipt(task: &TaskRecord) -> Output {
         output,
         metadata,
     }
+}
+
+/// What the launching call returns once the user moved its worker to the background, which hands its result over later.
+fn moved_receipt(ctx: &Context, task_id: &str) -> Result<Output, ToolError> {
+    let task = ctx
+        .engine
+        .store
+        .task(task_id)?
+        .ok_or_else(|| ToolError("the task is gone".into()))?;
+    let mut output = receipt(&task);
+    output.output = format!(
+        "The user moved {} to the background while it ran, so you can carry on; it goes on as {} (@{}). Its result          will arrive in this conversation when it finishes. Use task_output only if you cannot continue without it.",
+        task.description, task.id, task.agent
+    );
+
+    Ok(output)
 }
 
 /// A task this conversation launched, or a refusal naming why not.

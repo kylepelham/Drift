@@ -57,7 +57,11 @@ impl Engine {
                 .insert(task.parent_session_id.clone());
             self.publish_task(&task.id);
             let prompt = continuation(WORKER_NOTE.into());
-            if self.admit_worker(&task, prompt, token.child_token()).await.is_err() {
+            if self
+                .admit_worker(&task, prompt, token.child_token(), None)
+                .await
+                .is_err()
+            {
                 // It could not start (its model is gone, say): the parent hears why, as from a launch.
                 self.deliver(&task.id).await;
             }

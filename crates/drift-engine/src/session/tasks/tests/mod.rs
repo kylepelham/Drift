@@ -12,6 +12,7 @@ use super::*;
 mod delivery;
 mod endings;
 mod launch;
+mod moves;
 mod recovery;
 mod restarts;
 mod scheduling;
@@ -43,6 +44,17 @@ async fn until(what: &str, done: impl Fn() -> bool) {
             return;
         }
 
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("never: {what}");
+}
+
+/// As `until`, but long enough for shells that start slowly on a loaded Windows machine.
+async fn until_started(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..3000 {
+        if done() {
+            return;
+        }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("never: {what}");

@@ -322,6 +322,12 @@ export function createClient(target: Target) {
         stopTask: (id: string) => request<Json<"abortTask", 200>>("POST", `/tasks/${id}/abort`),
         processes: (id: string) => request<Json<"listProcesses", 200>>("GET", `/sessions/${id}/processes`),
         stopProcess: (id: string) => request<Json<"stopProcess", 200>>("POST", `/processes/${id}/stop`),
+        moveCallToBackground: (id: string, callId: string) =>
+            request<void>("POST", `/sessions/${id}/calls/${encodeURIComponent(callId)}/background`),
+        bringToFront: (id: string, front: { processId: string } | { taskId: string }) =>
+            request<void>("POST", `/sessions/${id}/front`, front),
+        askAside: (id: string, question: string) =>
+            request<Json<"askAside", 200>>("POST", `/sessions/${id}/aside`, { question }),
         processOutput: (id: string) => request<Json<"processOutput", 200>>("GET", `/processes/${id}/output`),
         browser: (id: string) => request<Json<"getBrowser", 200>>("GET", `/sessions/${id}/browser`),
         startBrowser: (id: string) => request<Json<"startBrowser", 200>>("POST", `/sessions/${id}/browser`),

@@ -166,6 +166,17 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// Moves a live foreground worker to the background, `false` once it has ended; it ends in the same writer, so
+    /// a worker is never moved after its result went to the call that launched it.
+    pub fn set_task_background(&self, task_id: &str, reason: &str) -> rusqlite::Result<bool> {
+        let changed = self
+            .lock()
+            .prepare_cached("UPDATE task SET mode = 'background', reason = ?2 WHERE id = ?1 AND mode = 'foreground' AND state IN ('queued', 'running', 'waiting')")?
+            .execute([task_id, reason])?;
+
+        Ok(changed == 1)
+    }
+
     /// Records how a worker ended, once: `false` if it had already ended.
     pub fn finish_task(&self, task_id: &str, state: TaskState, result: &str) -> rusqlite::Result<bool> {
         let changed = self

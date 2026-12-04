@@ -963,6 +963,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{id}/aside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the conversation's model a side question on what the conversation holds, with no tools, while any turn goes
+         *     on; neither the question nor the answer is saved. 400 for an empty question, 502 when the model gave no answer.
+         */
+        post: operations["askAside"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{id}/browser": {
         parameters: {
             query?: never;
@@ -1020,6 +1040,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{id}/calls/{call_id}/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A shell command or subagent the turn is waiting for goes on in the background: its call returns now and the turn
+         *     carries on. 404 when no such call runs in front, 409 when background work is off in Settings.
+         */
+        post: operations["moveCallToBackground"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{id}/command": {
         parameters: {
             query?: never;
@@ -1068,6 +1108,26 @@ export interface paths {
         put?: never;
         /** Copies finished history into a new, independent conversation. */
         post: operations["forkSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{id}/front": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The running turn waits for this command or subagent before its next step, as if it had waited for it all along.
+         *     404 when it is not one of the conversation's running ones, 409 when the conversation is not working now.
+         */
+        post: operations["bringToFront"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1830,6 +1890,17 @@ export interface components {
         ApiKeyBody: {
             key: string;
         };
+        AsideAnswer: {
+            answer: string;
+            /**
+             * Format: double
+             * @description What it cost, which the conversation's total now includes.
+             */
+            cost: number;
+        };
+        AsideBody: {
+            question: string;
+        };
         /** @description What a call wants to do, for the permission service to judge before it runs. */
         Ask: {
             /** @description `commands` as deny rules also see them (assignments dropped, aliases spelt out), one for one. */
@@ -2474,6 +2545,11 @@ export interface components {
         };
         /** @description Everything the server writes to the socket. */
         Frame: components["schemas"]["Control"] | components["schemas"]["Envelope"];
+        /** @description One background command or subagent of the conversation; exactly one of the two. */
+        FrontBody: {
+            processId?: string | null;
+            taskId?: string | null;
+        };
         FullKey: {
             key: string;
         };
@@ -6124,6 +6200,49 @@ export interface operations {
             };
         };
     };
+    askAside: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsideBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsideAnswer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getBrowser: {
         parameters: {
             query?: never;
@@ -6224,6 +6343,38 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moveCallToBackground: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6333,6 +6484,47 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bringToFront: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrontBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

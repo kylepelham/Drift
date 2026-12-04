@@ -43,13 +43,13 @@ pub(super) async fn start(context: &Context, shell: &Shell, started: Started, wa
     output
 }
 
-/// The command reached its limit: what it printed so far, and where it goes on.
+/// The command reached its limit or the user moved it, as `why` says: what it printed so far, and where it goes on.
 pub(super) async fn moved(
     context: &Context,
     started: Started,
     spooled: Spooled,
     limit: Option<Duration>,
-    cut: Option<Duration>,
+    why: String,
 ) -> Output {
     let title = started.title.clone();
     let mut output = Output {
@@ -65,17 +65,7 @@ pub(super) async fn moved(
         ..metadata(&handle)
     };
 
-    let seconds = limit.map_or(0, |limit| limit.as_secs());
-    let cut = cut.map_or_else(String::new, |asked| {
-        format!(" Its `timeout` of {} s was cut to the user's limit.", asked.as_secs())
-    });
-    note(
-        &mut output,
-        &format!(
-            "It was still running after {seconds} s, so it moved to the background.{cut} {}",
-            running_note(context, &handle)
-        ),
-    );
+    note(&mut output, &format!("{why} {}", running_note(context, &handle)));
 
     output
 }

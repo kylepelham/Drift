@@ -36,6 +36,7 @@ use crate::tool::{Context, SessionFiles};
 mod accounts;
 mod admission;
 mod approval;
+pub mod aside;
 mod cache_watch;
 mod calls;
 mod checks;
@@ -191,6 +192,8 @@ pub struct Turns {
     pub(crate) restarted_owners: Mutex<std::collections::HashSet<String>>,
     /// Each session's prompt cache warming loop.
     warmers: warming::Warmers,
+    /// Each conversation's side questions so far, sent with its next one.
+    asides: aside::Asides,
     /// Each session's last request by segment, to say what broke its prompt cache.
     pub(in crate::session) cache_watch: cache_watch::CacheWatch,
 }
@@ -524,6 +527,7 @@ impl Engine {
             engine.turns.steering.lock().unwrap().remove(&id);
             engine.turns.began.lock().unwrap().remove(&id);
             engine.turns.active.lock().unwrap().remove(&id);
+            engine.fronts.forget(&id);
 
             // A panicking call may still hold a delivery claim.
             engine.release_claims_of(&id);

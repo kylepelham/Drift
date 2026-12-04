@@ -85,6 +85,9 @@ POST   /sessions/{id}/subagent              {arguments} the user's /subagent -> 
 GET    /sessions/{id}/tasks                 workers the session launched, finished ones included, without results
 GET    /tasks/{id}                          one worker's state and result
 POST   /tasks/{id}/abort                    stop one worker and nothing else
+POST   /sessions/{id}/calls/{call}/background  a running command or subagent goes on in the background
+POST   /sessions/{id}/front                 {processId | taskId} the running turn waits for it
+POST   /sessions/{id}/aside                 {question} -> {answer, cost}: /btw, nothing saved
 POST   /sessions/{id}/compact               {model?, variant?}
 POST   /sessions/{id}/fork                  {atMessage?}
 POST   /sessions/{id}/move                  {workspaceId}
@@ -286,6 +289,13 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
     recognises that text (`subagent::queued_arguments`) and runs the job when its place comes.
     "Send now" on it runs it in the background instead when a turn is still running; with
     background tasks off it keeps its place, marked to send again once the turn ends.
+- A side question, `/btw <question>` (`session/turn/aside.rs`, `POST /sessions/{id}/aside`), as
+  Claude Code's: one request on the conversation's next step as it stands (same system prompt,
+  tools and history, so the prompt cache serves it), with the earlier side questions of this run of
+  Drift (20 at most, in memory) and the question wrapped in a note that it has no tools and gets
+  one reply. A turn running meanwhile is untouched; neither question nor answer is saved, and its
+  cost joins the conversation's total. The answer shows in a panel above the composer until closed
+  (its X, or Escape before Escape stops the turn) or replaced by the next `/btw`.
 - Spawning is one call, no drafting request and no review. `POST /sessions/{id}/spawn {instruction}`
   copies the source's finished messages (the fork copy, so compaction markers and boundaries carry
   over) into a sibling linked by `parent_id`, records `branch_cutoff`, titles it with the
@@ -1026,6 +1036,22 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   more from its backlog or say in one line why nothing can start. It is said at most once every
   10 minutes per conversation (`BUSY_EVERY`, in memory), since workers cycling through waits would
   otherwise add it to nearly every result; setting the count again says it at once.
+- Moving work between the front and the background (`session/front.rs`), for a command run in
+  front by mistake, or to steer or ask while it runs. A foreground `bash` call, and a foreground
+  `task` call of a conversation's own (a subagent's subagents stay in front), register as movable
+  while they run (`Fronts::movable`); `POST /sessions/{id}/calls/{call}/background` (409 when
+  background work is off in Settings, 404 when the call is not running) cancels their `moved`
+  token. The command goes on as a background process and the call returns saying the user moved
+  it; the task's record turns `background` with reason "moved to the background by the user", its
+  worker runs on (`tasks::in_front` drives it in its own task, so the call can let go of it) and
+  its result is delivered as any background result is. `POST /sessions/{id}/front {processId |
+  taskId}` works the other way while a turn runs (409 when idle): before each step
+  (`wait_in_front`, every 250 ms) the turn waits until the command has ended, its end steered in as
+  a `process_exit` part and claimed so it is not also told as a prompt of its own, or until the
+  subagent has ended and its result reached the turn or is held. A Stop or the turn ending drops
+  the waits. The tool row's header has the button (To background on a running command or
+  subagent, To front on one in the background while the conversation works), and the dock's rows
+  have To front.
 - Handing a result over is claimed and transactional. A claim (`Workers::claim`, in memory: the
   engine, or one call of the parent's) gives one path at a time the right to attach the result.
   `delivered` is set only in the same SQLite write that saves what carries it: the prompt

@@ -175,8 +175,8 @@ impl Engine {
         }
     }
 
-    /// Adds a keep-alive's cost to the reply it kept warm, so the session's total includes it.
-    fn charge(&self, session_id: &str, cost: f64) {
+    /// Adds a keep-alive's or side question's cost to the last reply, so the session's total includes it.
+    pub(super) fn charge(&self, session_id: &str, cost: f64) {
         let Ok(Some(mut reply)) = self.store.last_reply(session_id) else {
             return;
         };

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { FrontButton } from "./front-control";
 import { ShellOutput } from "./shell-output";
 import { openFile } from "../tool-actions";
 import { openExternal } from "../shell";
@@ -124,6 +125,11 @@ export function ProcessRow(props: { process: ProcessRecord }) {
                 </Show>
 
                 <Show when={props.process.state === "running"}>
+                    <FrontButton
+                        sessionId={props.process.sessionId}
+                        front={{ processId: props.process.id }}
+                        what={props.process.description}
+                    />
                     <button
                         class="shrink-0 rounded-md border border-edge px-2 py-0.5 transition-colors hover:border-danger/50 hover:text-danger"
                         title={t("drift.process.stopHint")}

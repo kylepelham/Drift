@@ -5,6 +5,7 @@ import { DiffPanel, parseDiff } from "./diff-panel";
 import { createSignal, For, Show } from "solid-js";
 import { composerCards } from "../state/prefs";
 import { RevertDock } from "./revert-dock";
+import { AsidePanel } from "./aside-panel";
 import { TaskDock } from "./task-dock";
 import { useEngine } from "../engine";
 import { Chevron } from "./controls";
@@ -24,10 +25,11 @@ import type { PermissionResponse } from "../engine/actions";
 import type { components } from "../engine/native/types";
 import type { RequestStack } from "./request-stack";
 
-/** The docks above the composer, each unless the user hid it in Settings. */
+/** The docks above the composer, each unless the user hid it in Settings, under a `/btw` answer. */
 export function AttentionStrip() {
     return (
         <>
+            <AsidePanel />
             <Show when={composerCards().todos}>
                 <TodoStrip />
             </Show>

@@ -13,6 +13,7 @@ import { findOpens } from "./transcript-find";
 import { taskTiming } from "../engine/store";
 import { TextShimmer } from "./text-shimmer";
 import { IconArrowUpRight } from "./icons";
+import { ToolMove } from "./front-control";
 import { parseDiff } from "./diff-panel";
 import { ToolBody } from "./tool-body";
 import { useEngine } from "../engine";
@@ -369,6 +370,7 @@ export function ToolView(props: { part: ToolPart }) {
                 <Show when={!delegated()}>
                     <ToolDuration state={timing()} maxMs={timeout()?.timedOut ? timeout()?.timeoutMs : undefined} />
                 </Show>
+                <ToolMove part={props.part} what={title()} />
                 <Show when={spawnedId()}>
                     {(childId) => (
                         <span

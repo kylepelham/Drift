@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, createUniqueId, For, on, Show }
 import { selectedSession, selectSession } from "../state/selection";
 import { taskActive, type TaskRecord } from "../engine/store";
 import { ProcessRow, dockProcesses } from "./process-row";
+import { FrontButton } from "./front-control";
 import { IconArrowUpRight } from "./icons";
 import { useEngine } from "../engine";
 import { Chevron } from "./controls";
@@ -179,6 +180,11 @@ function TaskRow(props: { task: TaskRecord }) {
             </span>
 
             <Show when={taskActive(props.task)}>
+                <FrontButton
+                    sessionId={props.task.parentSessionId}
+                    front={{ taskId: props.task.id }}
+                    what={props.task.description}
+                />
                 <button
                     class="shrink-0 rounded-md border border-edge px-2 py-0.5 transition-colors hover:border-danger/50 hover:text-danger"
                     title={t("drift.task.stopHint")}

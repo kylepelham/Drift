@@ -81,6 +81,14 @@ impl Engine {
     }
 
     /// One run of model steps; returns the newest prompt the last request included.
+    /// Takes up what changed since the last step, then waits for what the user brought to the front.
+    async fn before_step(self: &Arc<Self>, plan: &mut Plan, abort: &CancellationToken) -> Result<(), FollowError> {
+        self.follow_session(plan).await?;
+        self.follow_account(plan).await;
+        self.wait_in_front(&plan.session.id, abort).await;
+        Ok(())
+    }
+
     pub(super) async fn run_steps(
         self: &Arc<Self>,
         plan: &mut Plan,
@@ -95,11 +103,10 @@ impl Engine {
         let mut lengths = 0;
 
         loop {
-            if let Err(reason) = self.follow_session(plan).await {
+            if let Err(reason) = self.before_step(plan, abort).await {
                 self.pause(plan, reason.to_string());
                 break;
             }
-            self.follow_account(plan).await;
 
             let Some(mut transcript) = self.transcript_for_step(plan, abort).await else {
                 break;

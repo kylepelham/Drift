@@ -80,6 +80,8 @@ pub struct Engine {
     pub turns: Turns,
     /// Background workers' slots and their owners' stop scopes.
     pub workers: session::tasks::Workers,
+    /// Calls the user may move to the background, and what each running turn waits for in front.
+    pub fronts: session::front::Fronts,
     pub http: reqwest::Client,
     /// Sign-in flows waiting for their callback code, keyed by state.
     pub oauth: std::sync::Mutex<std::collections::HashMap<String, String>>,
@@ -177,6 +179,7 @@ impl Engine {
             snapshots: Snapshots::new(data_dir),
             turns: Turns::default(),
             workers: session::tasks::Workers::new(background_limit),
+            fronts: Default::default(),
             http: llm::http::client(),
             oauth: Default::default(),
             agent_overrides: Default::default(),

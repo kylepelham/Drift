@@ -244,6 +244,36 @@ export function createActions(
         }
     }
 
+    /** Lets a command or subagent its turn waits for go on in the background; the turn carries on at once. */
+    async function moveToBackground(sessionId: string, callId: string) {
+        try {
+            await requireClient().moveCallToBackground(sessionId, callId);
+        } catch (cause) {
+            notice({
+                id: `move-background-${callId}`,
+                title: t("drift.front.backgroundFailed"),
+                message: errorMessage(cause),
+                variant: "error",
+            });
+        }
+    }
+
+    /** Makes the running turn wait for a background command or subagent before its next step. */
+    async function bringToFront(sessionId: string, front: { processId: string } | { taskId: string }, what: string) {
+        const id = "processId" in front ? front.processId : front.taskId;
+        try {
+            await requireClient().bringToFront(sessionId, front);
+            notice({ id: `front-${id}`, title: t("drift.front.brought"), message: what, variant: "info" });
+        } catch (cause) {
+            notice({
+                id: `front-${id}`,
+                title: t("drift.front.frontFailed"),
+                message: errorMessage(cause),
+                variant: "error",
+            });
+        }
+    }
+
     function openSession(id: string) {
         if (state.loaded[id]) return Promise.resolve(true);
 
@@ -540,6 +570,10 @@ export function createActions(
         abort,
         stopTask,
         stopProcess,
+        moveToBackground,
+        bringToFront,
+        /** `/btw`: the conversation's model answers beside it, with no tools; nothing is saved. A failure throws. */
+        askAside: (sessionId: string, question: string) => requireClient().askAside(sessionId, question),
         processOutput,
         startBrowser,
         stopBrowser,

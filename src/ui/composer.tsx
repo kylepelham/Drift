@@ -35,6 +35,7 @@ import { ComposerSend } from "./composer-send";
 import { ComposerStop } from "./composer-stop";
 import { ProviderIcon } from "./provider-icon";
 import { touchInput } from "../state/screen";
+import { closeAside } from "../state/aside";
 import { actionFailed } from "./workspaces";
 import { shellInvoke } from "../shell";
 import { useEngine } from "../engine";
@@ -392,8 +393,9 @@ export function Composer() {
         void submitAs(event.altKey);
     }
 
-    /** Escape first lets go of a highlighted message, then stops the running turn. */
+    /** Escape first closes a `/btw` answer, then lets go of a highlighted message, then stops the running turn. */
     function escapeTurn() {
+        if (closeAside(selectedSession())) return true;
         if (messageCursor()) {
             clearMessageCursor();
             return true;

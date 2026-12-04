@@ -1,6 +1,7 @@
 //! HTTP and WebSocket surface. Every route is documented in the OpenAPI the TS client is built from.
 
 mod agents;
+mod asides;
 mod auth;
 pub use auth::Remote;
 mod browser;
@@ -8,6 +9,7 @@ mod bundles;
 mod cors;
 mod error;
 mod events;
+mod fronts;
 pub use events::Lease;
 mod health;
 mod images;
@@ -94,6 +96,9 @@ fn session_action_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(sessions::spawn))
         .routes(routes!(sessions::subagent))
+        .routes(routes!(fronts::to_background))
+        .routes(routes!(fronts::to_front))
+        .routes(routes!(asides::ask))
         .routes(routes!(sessions::fork))
         .routes(routes!(sessions::move_session))
         .routes(routes!(sessions::compact))

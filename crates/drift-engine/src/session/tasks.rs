@@ -143,6 +143,13 @@ pub enum ModeError {
     BackgroundDisabled,
 }
 
+/// A worker run in front of the call that launched it: that call's stop, and the user's move to the background when
+/// it may go on there.
+pub(crate) struct InFront<'a> {
+    pub stop: &'a CancellationToken,
+    pub moved: Option<&'a CancellationToken>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WorkerAdmissionError {
     #[error("The subagent was stopped before it finished.")]
@@ -576,12 +583,14 @@ impl Engine {
         (entry.generation == generation).then(|| entry.token.clone())
     }
 
-    /// Plans a worker under its own token, then queues it or runs it to the end; `Err` is why it could not start.
+    /// Plans a worker under its own token, then queues it or runs it to the end in front of `front`; `Err` is why it
+    /// could not start.
     pub(crate) async fn admit_worker(
         self: &Arc<Self>,
         task: &TaskRecord,
         prompt: Prompt,
         token: CancellationToken,
+        front: Option<InFront<'_>>,
     ) -> Result<Option<&'static str>, WorkerAdmissionError> {
         self.workers.register(&task.id, &token);
 
@@ -604,8 +613,8 @@ impl Engine {
             }
         };
 
-        if task.mode == Mode::Foreground {
-            return Ok(Some(self.drive(task, prompt, plan, &token).await));
+        if let (Mode::Foreground, Some(front)) = (task.mode, front) {
+            return Ok(Some(self.in_front(task, (prompt, plan), token, front).await));
         }
 
         let (engine, task) = (self.clone(), task.clone());
@@ -629,6 +638,46 @@ impl Engine {
         }
 
         task.tags.iter().filter(|tag| !held.contains(tag)).cloned().collect()
+    }
+
+    /// Runs a worker in front of the call that launched it, whose stop reaches it there. Moved to the background first,
+    /// the call returns [`super::front::MOVED`] and the worker goes on, handing its result over as a background one's.
+    async fn in_front(
+        self: &Arc<Self>,
+        task: &TaskRecord,
+        (prompt, plan): (Prompt, super::turn::Plan),
+        token: CancellationToken,
+        front: InFront<'_>,
+    ) -> &'static str {
+        let (engine, record, working) = (self.clone(), task.clone(), token.clone());
+        let mut running = tokio::spawn(async move {
+            let outcome = engine.drive(&record, prompt, plan, &working).await;
+            if engine.moved_to_background(&record.id) {
+                engine.deliver(&record.id).await;
+            }
+            outcome
+        });
+        let never = CancellationToken::new();
+        let moved = front.moved.unwrap_or(&never);
+
+        loop {
+            tokio::select! {
+                outcome = &mut running => {
+                    let outcome = outcome.unwrap_or("failed");
+                    return if self.moved_to_background(&task.id) { super::front::MOVED } else { outcome };
+                }
+                () = moved.cancelled() => return super::front::MOVED,
+                () = front.stop.cancelled(), if !token.is_cancelled() => token.cancel(),
+            }
+        }
+    }
+
+    fn moved_to_background(&self, task_id: &str) -> bool {
+        self.store
+            .task(task_id)
+            .ok()
+            .flatten()
+            .is_some_and(|task| task.mode == Mode::Background)
     }
 
     /// A queued worker: runs once it has its slots, then hands its result to its parent.
