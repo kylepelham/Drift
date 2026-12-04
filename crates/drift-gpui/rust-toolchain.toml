@@ -1,0 +1,4 @@
+# GPUI Kit needs Rust 1.100; the rest of the repository stays on its own pin.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]

@@ -1,0 +1,37 @@
+[package]
+name = "drift-gpui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A prototype of Drift's window on GPUI, outside the app's workspace so its toolchain and build stay apart.
+[workspace]
+
+[features]
+# `--snapshot FILE.png` draws the window offscreen through the kit's test support: how changes are checked
+# without capturing the screen.
+snapshot = ["gpui-kit/test-support", "dep:image"]
+
+[dependencies]
+base64 = "0.22"
+drift-engine = { path = "../drift-engine" }
+gpui-kit = { version = "0.12", features = ["syntect"] }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package]
+gpui-pre = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-pre-platform = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
+[profile.release]
+panic = "abort"
+incremental = true
