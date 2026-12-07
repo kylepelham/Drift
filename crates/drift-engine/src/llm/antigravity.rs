@@ -1,10 +1,12 @@
-//! Google AI Pro and Ultra through Antigravity's own sign-in: PKCE in the browser, a callback on localhost:51121,
-//! then the Cloud Code project the subscription runs in, kept as the credential's `account`.
+//! Google AI Pro and Ultra through Antigravity's own sign-in, as its language server signs in: PKCE in the browser,
+//! a callback on a localhost port the system picks, then the Cloud Code project the subscription runs in, kept as
+//! the credential's `account`.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -27,10 +29,8 @@ const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.goo
 const CLIENT_SECRET: &str = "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";
 const SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email \
                       https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog \
-                      https://www.googleapis.com/auth/experimentsandconfigs";
-const CALLBACK_PORT: u16 = 51121;
-const CALLBACK_PATH: &str = "/oauth-callback";
-const REDIRECT_URI: &str = "http://localhost:51121/oauth-callback";
+                      https://www.googleapis.com/auth/experimentsandconfigs https://www.googleapis.com/auth/aicode";
+const CALLBACK_PATH: &str = "/auth/callback";
 const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 /// The Cloud Code host Antigravity's own language server talks to.
 pub(crate) const ENDPOINT: &str = "https://daily-cloudcode-pa.googleapis.com";
@@ -73,41 +73,61 @@ impl Endpoints {
     }
 }
 
-pub fn start() -> Started {
+/// What finishing a sign-in needs back from its start: the PKCE verifier and the port its callback comes to.
+#[derive(Serialize, Deserialize)]
+pub struct Pending {
+    pub verifier: String,
+    pub port: u16,
+}
+
+fn redirect_uri(port: u16) -> String {
+    format!("http://localhost:{port}{CALLBACK_PATH}")
+}
+
+/// A free port the system picks, so no fixed one can be taken or reserved (Hyper-V and WSL reserve whole ranges).
+fn callback_port() -> Result<u16, OAuthError> {
+    std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|source| OAuthError::CallbackPort { port: 0, source })
+}
+
+/// The browser's sign-in address; `verifier` holds the [`Pending`] sign-in as JSON for the finish to read back.
+pub fn start() -> Result<Started, OAuthError> {
+    let port = callback_port()?;
     let verifier = base64url(&random(32));
     let challenge = base64url(&sha256(verifier.as_bytes()));
     let state = base64url(&random(32));
+    let redirect = redirect_uri(port);
+    // In Go's `AuthCodeURL` order, sorted by key, as Antigravity's own sign-in URL reads.
     let params = [
+        ("access_type", "offline"),
         ("client_id", CLIENT_ID),
-        ("response_type", "code"),
-        ("redirect_uri", REDIRECT_URI),
-        ("scope", SCOPES),
         ("code_challenge", &challenge),
         ("code_challenge_method", "S256"),
-        ("state", &state),
-        ("access_type", "offline"),
         ("prompt", "consent"),
+        ("redirect_uri", redirect.as_str()),
+        ("response_type", "code"),
+        ("scope", SCOPES),
+        ("state", &state),
     ];
     let query: Vec<String> = params
         .iter()
         .map(|(key, value)| format!("{key}={}", encode(value)))
         .collect();
 
-    Started {
+    Ok(Started {
         url: format!("{AUTHORIZE_URL}?{}", query.join("&")),
         state,
-        verifier,
-    }
+        verifier: serde_json::to_string(&Pending { verifier, port }).expect("a sign-in serializes"),
+    })
 }
 
-/// Serves the callback on 51121 and returns the code once the browser lands with `expected_state`.
-pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthError> {
-    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, CALLBACK_PORT)))
+/// Serves the callback on `port` and returns the code once the browser lands with `expected_state`.
+pub async fn wait_for_callback(port: u16, expected_state: &str) -> Result<String, OAuthError> {
+    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
         .await
-        .map_err(|source| OAuthError::CallbackPort {
-            port: CALLBACK_PORT,
-            source,
-        })?;
+        .map_err(|source| OAuthError::CallbackPort { port, source })?;
 
     let (mut socket, params) = next_answer(&listener, CALLBACK_PATH, expected_state).await?;
     match params.get("code") {
@@ -132,24 +152,25 @@ pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthErro
 pub async fn exchange(
     client: &reqwest::Client,
     code: &str,
-    verifier: &str,
+    pending: &Pending,
 ) -> Result<(Credential, Profile), OAuthError> {
-    exchange_at(client, &Endpoints::google(), code, verifier).await
+    exchange_at(client, &Endpoints::google(), code, pending).await
 }
 
 async fn exchange_at(
     client: &reqwest::Client,
     at: &Endpoints,
     code: &str,
-    verifier: &str,
+    pending: &Pending,
 ) -> Result<(Credential, Profile), OAuthError> {
+    let redirect = redirect_uri(pending.port);
     let form = [
         ("grant_type", "authorization_code"),
         ("code", code),
-        ("redirect_uri", REDIRECT_URI),
+        ("redirect_uri", redirect.as_str()),
         ("client_id", CLIENT_ID),
         ("client_secret", CLIENT_SECRET),
-        ("code_verifier", verifier),
+        ("code_verifier", pending.verifier.as_str()),
     ];
     let tokens = token(client, &at.token, &form).await?;
     let refresh = tokens

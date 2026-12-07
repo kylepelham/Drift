@@ -2204,7 +2204,10 @@ code until he picks.
 - Google AI Pro and Ultra sign in on the `google` provider through Antigravity's OAuth client
   (`llm/antigravity.rs`), since Google switched off the Gemini CLI's consumer sign-in on 2026-06-18.
   Using it from another client is against Google's terms and can get the account suspended; the
-  user chose that risk. PKCE in the browser, a callback on `localhost:51121/oauth-callback`, then
+  user chose that risk. The sign-in is the one Antigravity's language server sends (read from its
+  binary): its scopes including `aicode`, keys in Go's sorted `AuthCodeURL` order, PKCE in the
+  browser and a callback on `localhost:{port}/auth/callback` at a port the system picks (a fixed
+  one, as 51121 was, can fall inside a range Hyper-V or WSL reserves), then
   `loadCodeAssist` (and `onboardUser` for its default tier when it has no project) on
   `daily-cloudcode-pa`. The Cloud Code project is the credential's `account` and survives refreshes.
   - Models: the sign-in's `fetchAvailableModels` list, as Antigravity's picker shows it

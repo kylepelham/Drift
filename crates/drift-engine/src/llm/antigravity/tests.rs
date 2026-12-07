@@ -56,6 +56,7 @@ async fn answer(State(fake): State<Arc<Fake>>, uri: Uri, headers: HeaderMap, bod
 }
 
 async fn fake(replies: Vec<(&'static str, u16, String)>) -> (Arc<Fake>, String) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let fake = Arc::new(Fake {
         replies: Mutex::new(replies),
         ..Fake::default()
@@ -87,24 +88,49 @@ fn signed_in(project: Option<&str>) -> Credential {
     }
 }
 
+fn pending() -> Pending {
+    Pending {
+        verifier: "verifier".into(),
+        port: 40_000,
+    }
+}
+
 #[test]
 fn the_authorize_url_asks_for_offline_consent_with_pkce_and_the_callback_port() {
-    let started = start();
+    let started = start().unwrap();
     let url = &started.url;
+    let sign_in: Pending = serde_json::from_str(&started.verifier).unwrap();
 
     assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?"));
+    let redirect = format!(
+        "redirect_uri=http%3A%2F%2Flocalhost%3A{}%2Fauth%2Fcallback",
+        sign_in.port
+    );
     for part in [
         "client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com",
-        "redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth-callback",
+        &redirect,
         "code_challenge_method=S256",
         "access_type=offline",
         "prompt=consent",
         "auth%2Fcclog",
         "auth%2Fexperimentsandconfigs",
+        "auth%2Faicode",
     ] {
         assert!(url.contains(part), "{part} missing from {url}");
     }
     assert!(url.contains(&format!("state={}", started.state)));
+}
+
+#[test]
+fn the_sign_in_url_lists_its_keys_in_order_as_antigravity_does() {
+    let started = start().unwrap();
+    let query = started.url.split_once('?').unwrap().1;
+    let keys: Vec<&str> = query.split('&').map(|pair| pair.split_once('=').unwrap().0).collect();
+    let mut sorted = keys.clone();
+    sorted.sort_unstable();
+
+    assert_eq!(keys, sorted);
+    assert_eq!(keys.len(), 9);
 }
 
 #[tokio::test]
@@ -130,7 +156,7 @@ async fn signing_in_finds_the_email_and_sets_up_a_project_for_the_default_tier()
     ])
     .await;
 
-    let (credential, profile) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", "verifier")
+    let (credential, profile) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", &pending())
         .await
         .unwrap();
 
@@ -185,7 +211,7 @@ async fn a_project_the_account_already_has_is_used_without_onboarding() {
     ])
     .await;
 
-    let (credential, _) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", "verifier")
+    let (credential, _) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", &pending())
         .await
         .unwrap();
 

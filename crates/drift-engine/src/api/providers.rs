@@ -168,7 +168,11 @@ pub(super) async fn oauth_start(
             )
         }
         ("xai", OAuthMode::Supergrok) => return supergrok_start(&engine).await,
-        ("google", OAuthMode::Antigravity) => (crate::llm::antigravity::start(), "auto"),
+        ("google", OAuthMode::Antigravity) => {
+            let started = crate::llm::antigravity::start()
+                .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "oauth", error.to_string()))?;
+            (started, "auto")
+        }
         _ => return Err(ApiError::not_found("oauth provider")),
     };
 
@@ -235,11 +239,13 @@ pub(super) async fn oauth_finish(
         }
         "google" => {
             let state = body.state.ok_or_else(|| invalid("state is required"))?;
-            let verifier = pending(&engine, &state)?;
-            let code = crate::llm::antigravity::wait_for_callback(&state)
+            let started = pending(&engine, &state)?;
+            let sign_in: crate::llm::antigravity::Pending =
+                serde_json::from_str(&started).map_err(|_| invalid("unknown or expired sign-in state"))?;
+            let code = crate::llm::antigravity::wait_for_callback(sign_in.port, &state)
                 .await
                 .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "oauth", error.to_string()))?;
-            crate::llm::antigravity::exchange(&engine.http, &code, &verifier).await
+            crate::llm::antigravity::exchange(&engine.http, &code, &sign_in).await
         }
         _ => return Err(ApiError::not_found("oauth provider")),
     };
