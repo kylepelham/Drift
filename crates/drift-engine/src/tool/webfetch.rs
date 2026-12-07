@@ -383,6 +383,7 @@ fn client(unasked: bool) -> reqwest::Client {
     let build = || {
         let builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
+            .no_gzip()
             .redirect(policy);
         let builder = if unasked {
             builder.dns_resolver(PublicOnly)

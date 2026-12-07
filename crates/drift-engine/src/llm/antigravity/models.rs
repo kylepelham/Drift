@@ -27,6 +27,32 @@ pub(crate) struct Offered {
     pub output: u64,
     pub images: bool,
     pub thinking: bool,
+    /// Each of its backend ids (`gemini-4-neon-high`) as the list describes it.
+    #[serde(default)]
+    pub backends: BTreeMap<String, Backend>,
+}
+
+/// What the list says about one backend id: the enum Antigravity labels its requests with, the thinking level it asks
+/// for (`3` is `HIGH`) and its output limit.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Backend {
+    pub model_enum: String,
+    pub thinking: Option<u64>,
+    pub output: u64,
+}
+
+/// Each backend id's details from the last list, for the requests that name one.
+static BACKENDS: RwLock<BTreeMap<String, Backend>> = RwLock::new(BTreeMap::new());
+
+pub(super) fn backend(id: &str) -> Option<Backend> {
+    BACKENDS.read().unwrap().get(id).cloned()
+}
+
+fn remember(listed: &Listed) {
+    let mut known = BACKENDS.write().unwrap();
+    for offer in &listed.models {
+        known.extend(offer.backends.clone());
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,9 +72,12 @@ impl Inventory {
     /// The list last saved in `data_dir`, if any.
     pub(crate) fn new(data_dir: &Path) -> Self {
         let path = data_dir.join(FILE);
-        let listed = std::fs::read(&path)
+        let listed: Option<Listed> = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(listed) = &listed {
+            remember(listed);
+        }
 
         Self {
             path,
@@ -69,8 +98,9 @@ impl Inventory {
     }
 
     /// Fetches the list with this sign-in unless a current one is kept (`force` fetches anyway); true when it changed.
-    pub(crate) async fn refresh(&self, client: &reqwest::Client, credential: &Credential, force: bool) -> bool {
-        self.refresh_at(client, super::ENDPOINT, credential, force).await
+    pub(crate) async fn refresh(&self, credential: &Credential, force: bool) -> bool {
+        self.refresh_at(&super::client(), super::ENDPOINT, credential, force)
+            .await
     }
 
     pub(super) async fn refresh_at(
@@ -85,7 +115,10 @@ impl Inventory {
         }
         let _held = self.refreshing.lock().await;
         let now = crate::id::now_ms();
-        let fresh = |listed: &Listed| now - listed.fetched_at < TTL_MS;
+        // A list kept before backend details were read is fetched again at once.
+        let fresh = |listed: &Listed| {
+            now - listed.fetched_at < TTL_MS && listed.models.iter().all(|offer| !offer.backends.is_empty())
+        };
         if !force && self.listed.read().unwrap().as_ref().is_some_and(fresh) {
             return false;
         }
@@ -99,6 +132,7 @@ impl Inventory {
         };
 
         let _ = std::fs::write(&self.path, serde_json::to_vec(&listed).unwrap());
+        remember(&listed);
         let mut kept = self.listed.write().unwrap();
         let changed = kept.as_ref().is_none_or(|kept| kept.models != listed.models);
         *kept = Some(listed);
@@ -138,8 +172,16 @@ pub(super) fn offered(answer: &Value) -> Vec<Offered> {
         }
         let (base, level) = split_level(id);
         let level = level.map(str::to_string);
+        let backend = Backend {
+            model_enum: entry["model"].as_str().unwrap_or_default().into(),
+            thinking: entry["thinkingLevel"].as_u64(),
+            output: entry["maxOutputTokens"].as_u64().unwrap_or(65_536),
+        };
         match offers.iter_mut().find(|offer| offer.id == base) {
-            Some(offer) => offer.levels.extend(level),
+            Some(offer) => {
+                offer.levels.extend(level);
+                offer.backends.insert(id.into(), backend);
+            }
             None => offers.push(Offered {
                 id: base.into(),
                 name: group_name(answer, base, entry, level.is_some()),
@@ -148,6 +190,7 @@ pub(super) fn offered(answer: &Value) -> Vec<Offered> {
                 output: entry["maxOutputTokens"].as_u64().unwrap_or(65_536),
                 images: entry["supportsImages"] != false,
                 thinking: entry["supportsThinking"] == true,
+                backends: BTreeMap::from([(id.to_string(), backend)]),
             }),
         }
     }

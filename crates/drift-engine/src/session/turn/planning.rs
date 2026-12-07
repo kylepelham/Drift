@@ -241,7 +241,7 @@ impl Engine {
         };
 
         let refreshed = match provider {
-            "google" => llm::antigravity::refresh(&self.http, refresh, id.as_deref()).await,
+            "google" => llm::antigravity::refresh(refresh, id.as_deref()).await,
             "anthropic" => llm::anthropic::oauth::refresh(&self.http, refresh).await,
             "openai" => llm::openai::oauth::refresh(&self.http, refresh).await,
             "xai" => llm::xai::refresh(&self.http, refresh).await,

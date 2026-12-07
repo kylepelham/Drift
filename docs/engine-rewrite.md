@@ -2216,21 +2216,48 @@ code until he picks.
     Each backend id's level suffix (`gemini-4-neon-xhigh`) is a variant of one model,
     `google/antigravity-gemini-4-neon`, which runs at `high` unless picked otherwise; the request
     puts the level back on the id. The list is kept in `antigravity-models-2.json`, fetched at
-    sign-in and hourly; with only sign-ins on Google, the catalog shows only these.
+    sign-in and hourly (at once when the kept one predates backend details); with only sign-ins
+    on Google, the catalog shows only these. Each backend id's `model` enum, numeric
+    `thinkingLevel` and `maxOutputTokens` are kept for the requests that name it.
   - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
   - Usage: `retrieveUserQuotaSummary` groups models that share a 5-hour and a weekly limit; the
     Gemini group's two are the account's session and weekly windows. (Each model's `quotaInfo` in
     the model list carries only the 5-hour one.)
-  - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
-    "agent", userAgent: "antigravity", requestId}`, Antigravity's own system preamble first, tool
-    schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types, every
-    schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds), `thinkingLevel` from the id's tier on Gemini 3 and later, and the hub's
-    `User-Agent` for the release its update manifest names. Events arrive wrapped in `response`.
+  - Wire (`antigravity/wire.rs`, `antigravity/proto.rs`), matched to Antigravity 2.38's own
+    requests as captured through a logging proxy (its language server takes `HTTPS_PROXY` and an
+    `AGY_CA_CERT` file, so no system certificate is needed):
+    - HTTP/1.1 only, header names in Go's case, `Accept-Encoding: gzip` (Google gzips every answer
+      but the event stream), `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
+      arch={GOARCH}; cl={build})` with the release and build pinned together in
+      `llm/antigravity.rs`, read from an installed `language_server.exe` (update both on a new
+      release). Token and profile requests say `Go-http-client/1.1`, forms sorted by key; profile
+      is `oauth2/v2/userinfo`. reqwest still adds `Accept: */*`, which Antigravity does not send.
+    - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
+      int64 schema bounds as strings, `, ` between items.
+    - An agent step (a request with tools): `{project, requestId: "agent/{root}/{ms}/{trajectory}/{2n+1}",
+      request, model, userAgent: "antigravity", requestType: "agent"}`, where n is the model's turns
+      so far. The request carries `sessionId` (a signed 64-bit number from the conversation tree),
+      `labels` (cascade from the session, root cascade from the tree, trajectory, `last_step_index`
+      2n, `request_id` trajectory-n, `model_enum`, `last_execution_id` once a tool ran, and the
+      constant source and `used_*` flags), and `generationConfig` with only the model's
+      `maxOutputTokens` and `thinkingConfig` (the listed level: 1 to 3 as `LOW`, `MEDIUM`, `HIGH`,
+      any other, such as xhigh's 100, as its number). No sampling parameters. The system
+      instruction opens with Antigravity's `<identity>` block; user turns are enclosed in
+      `<USER_REQUEST>` tags (Antigravity's per-turn local time is left out, as it would break the
+      prompt cache); tool results go back with role `model`.
+    - A request without tools, such as a title, goes as Antigravity's `checkpoint` requests do:
+      `requestId: "checkpoint/{uuid}"`, its own system prompt, no labels or output limit.
+    - Tool schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types,
+      every schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds).
+      Events arrive wrapped in `response`.
+    - Not copied: Antigravity's own calls around a turn (`fetchUserInfo`, `listExperiments`,
+      `writeTrajectoryAcls`, the AICode `fetchConfig` and the like), its title request on every
+      new conversation, and its agent prompt and tools, which Drift's own replace.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
     429 is not retried, as Google treats retry loops as abuse.
-  - Antigravity 2.33 routes some accounts' own requests to a gRPC AICode backend
-    (`aicode.googleapis.com`); Drift uses the Cloud Code route that still answers them.
+  - Antigravity 2.38 reads settings and conversations from `aicode.googleapis.com`, but its model
+    requests still go to `daily-cloudcode-pa`'s `streamGenerateContent`, as Drift's do.
 - An API-key Anthropic request with a thinking budget and tools sends `anthropic-beta:
   interleaved-thinking-2025-05-14`, so the model thinks again between tool calls, not only before
   the first; the subscription route already sends it, and adaptive thinking interleaves without it.

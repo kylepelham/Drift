@@ -437,6 +437,7 @@ impl Fetcher {
             .user_agent(crate::llm::http::USER_AGENT)
             .add_root_certificate(cert)
             .connect_timeout(std::time::Duration::from_secs(15))
+            .no_gzip()
             .build()
             .map_err(SourceError::Client)
     }

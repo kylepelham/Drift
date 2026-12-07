@@ -501,7 +501,7 @@ impl Engine {
         }
 
         let changed = match signed_in {
-            Some(credential) => self.antigravity_models.refresh(&self.http, &credential, force).await,
+            Some(credential) => self.antigravity_models.refresh(&credential, force).await,
             None => self.antigravity_models.clear(),
         };
         if changed {

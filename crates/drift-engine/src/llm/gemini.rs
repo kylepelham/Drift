@@ -57,7 +57,7 @@ impl Gemini {
         let http = match credential {
             Credential::ApiKey { key } => self.client.post(url).header("x-goog-api-key", key),
             Credential::OAuth { .. } => {
-                return super::antigravity::stream(&self.client, request, credential, &self.timeouts).await;
+                return super::antigravity::stream(request, credential, &self.timeouts).await;
             }
             Credential::Ambient { .. } => return Err(Error::Unauthenticated(String::new())),
         };
@@ -76,13 +76,22 @@ pub(super) async fn stream_from(
 }
 
 /// Sends a built generateContent body and reads its events; `refused` reads a failed response's body.
-pub(super) async fn stream_body(
+async fn stream_body(
     http: reqwest::RequestBuilder,
     body: &Value,
     timeouts: &super::http::Timeouts,
     refused: fn(u16, &str) -> Error,
 ) -> Result<ChunkStream, Error> {
-    let response = super::http::send(http.header("accept", "text/event-stream").json(body), timeouts).await?;
+    stream_sent(http.header("accept", "text/event-stream").json(body), timeouts, refused).await
+}
+
+/// Reads the events of a request that already carries its body and headers.
+pub(super) async fn stream_sent(
+    http: reqwest::RequestBuilder,
+    timeouts: &super::http::Timeouts,
+    refused: fn(u16, &str) -> Error,
+) -> Result<ChunkStream, Error> {
+    let response = super::http::send(http, timeouts).await?;
     let status = response.status();
     if !status.is_success() {
         let headers = response.headers().clone();

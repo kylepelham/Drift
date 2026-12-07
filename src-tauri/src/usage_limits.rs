@@ -653,7 +653,7 @@ async fn account_usage(
     let usage = match lookup(source, credential)? {
         Lookup::Expired => Some(signed_out(UsageStatus::Expired)),
         Lookup::Fetch(request) => fetch(client, source, request).await.ok(),
-        Lookup::Antigravity(credential) => drift_engine::llm::antigravity::quota_summary(client, &credential)
+        Lookup::Antigravity(credential) => drift_engine::llm::antigravity::quota_summary(&credential)
             .await
             .map(|body| parse(source, &body, now_ms())),
     };

@@ -14,7 +14,7 @@ use super::wire::{envelope, refused, schema, stream_at};
 use super::*;
 use crate::llm::catalog::{Catalog, Reasoning};
 use crate::llm::tests::request;
-use crate::llm::{Chunk, Error, Request, ToolSpec};
+use crate::llm::{Block, ChatMessage, Chunk, Error, Request, Role, ToolSpec};
 
 /// What one request to the fake carried.
 #[derive(Clone)]
@@ -174,25 +174,40 @@ async fn signing_in_finds_the_email_and_sets_up_a_project_for_the_default_tier()
     assert_eq!(profile.email.as_deref(), Some("kyle@example.com"));
     assert_eq!(profile.identity, profile.email);
 
-    let token = fake.seen("/token").body;
-    for part in [
-        "grant_type=authorization_code",
-        "code_verifier=verifier",
-        "client_secret=GOCSPX-",
-    ] {
-        assert!(token.contains(part), "{part} missing from {token}");
-    }
+    let token = fake.seen("/token");
+    let keys: Vec<&str> = token
+        .body
+        .split('&')
+        .map(|pair| pair.split('=').next().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "client_id",
+            "client_secret",
+            "code",
+            "code_verifier",
+            "grant_type",
+            "redirect_uri"
+        ],
+        "sorted, as Go encodes a form"
+    );
+    assert!(
+        token
+            .body
+            .contains("code_verifier=verifier&grant_type=authorization_code")
+    );
+    assert_eq!(token.headers["user-agent"], "Go-http-client/1.1");
+    assert_eq!(fake.seen("/userinfo").headers["user-agent"], "Go-http-client/1.1");
     let onboard: Value = serde_json::from_str(&fake.seen("/v1internal:onboardUser").body).unwrap();
     assert_eq!(onboard["tier_id"], "standard-tier");
     assert_eq!(onboard["metadata"]["ide_type"], "ANTIGRAVITY");
     let loaded = fake.seen("/v1internal:loadCodeAssist");
     assert_eq!(loaded.headers["authorization"], "Bearer a1");
-    assert!(
-        loaded.headers["user-agent"]
-            .to_str()
-            .unwrap()
-            .starts_with("antigravity/hub/")
-    );
+    assert_eq!(loaded.headers["user-agent"], user_agent().as_str());
+    let onboarded = fake.seen("/v1internal:onboardUser");
+    assert_eq!(onboarded.headers["user-agent"], user_agent().as_str());
+    assert!(onboarded.headers.get("x-goog-api-client").is_none());
 }
 
 #[tokio::test]
@@ -282,21 +297,21 @@ fn the_envelope_names_the_backend_model_at_the_chosen_level_and_carries_the_gemi
             ..tool_request("antigravity-gemini-3-pro")
         },
         "proj-1",
+        1_000,
     );
 
     assert_eq!(sent["project"], "proj-1");
     assert_eq!(sent["model"], "gemini-3-pro-high");
     assert_eq!(sent["requestType"], "agent");
     assert_eq!(sent["userAgent"], "antigravity");
-    assert!(sent["requestId"].as_str().unwrap().starts_with("agent-"));
     let inner = &sent["request"];
-    assert_eq!(inner["sessionId"], "tree-1");
+    assert!(inner["sessionId"].as_str().unwrap().parse::<i64>().is_ok());
     assert_eq!(inner["systemInstruction"]["role"], "user");
     let system = inner["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
-    assert!(system.starts_with("You are Antigravity") && system.ends_with("\n\nsys"));
+    assert!(system.starts_with("<identity>\nYou are Antigravity") && system.ends_with("</identity>\nsys"));
     assert_eq!(
-        inner["generationConfig"]["thinkingConfig"],
-        json!({ "includeThoughts": true, "thinkingLevel": "high" })
+        inner["generationConfig"],
+        json!({ "maxOutputTokens": 100, "thinkingConfig": { "includeThoughts": true, "thinkingLevel": "HIGH" } })
     );
     let declaration = &inner["tools"][0]["functionDeclarations"][0];
     assert!(declaration.get("parametersJsonSchema").is_none());
@@ -315,6 +330,7 @@ fn a_level_gemini_does_not_name_or_a_model_before_gemini_3_asks_only_for_thought
                 ..tool_request(model)
             },
             "p",
+            0,
         );
         assert_eq!(sent["model"], backend);
         assert_eq!(
@@ -326,11 +342,211 @@ fn a_level_gemini_does_not_name_or_a_model_before_gemini_3_asks_only_for_thought
 }
 
 #[test]
-fn a_request_without_tools_such_as_a_title_is_wrapped_too() {
-    let sent = envelope(&request(), "p");
+fn a_request_without_tools_such_as_a_title_goes_as_a_checkpoint() {
+    let sent = envelope(&request(), "p", 0);
+    let inner = &sent["request"];
 
-    assert!(sent["request"].get("tools").is_none());
+    assert_eq!(sent["requestType"], "checkpoint");
+    assert!(sent["requestId"].as_str().unwrap().starts_with("checkpoint/"));
     assert_eq!(sent["model"], "claude-sonnet-4-5");
+    assert!(inner.get("tools").is_none() && inner.get("labels").is_none() && inner.get("generationConfig").is_none());
+    assert_eq!(inner["systemInstruction"]["parts"][0]["text"], "sys");
+    assert_eq!(inner["contents"][0]["parts"][0]["text"], "read main");
+}
+
+/// A conversation that has asked once, run a tool and is about to take its third step.
+fn history() -> Vec<ChatMessage> {
+    vec![
+        ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::Text("hey".into())],
+        },
+        ChatMessage {
+            role: Role::Assistant,
+            blocks: vec![Block::Text("Hi.".into())],
+        },
+        ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::Text("read it".into()), Block::Text("carefully".into())],
+        },
+        ChatMessage {
+            role: Role::Assistant,
+            blocks: vec![Block::ToolUse {
+                id: "call_7".into(),
+                name: "read".into(),
+                input: json!({ "path": "a", "Bypass": true }),
+            }],
+        },
+        ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::ToolResult {
+                call_id: "call_7".into(),
+                content: "text".into(),
+                is_error: false,
+            }],
+        },
+    ]
+}
+
+#[test]
+fn an_agent_step_counts_its_turns_and_keys_its_conversation_as_antigravity_does() {
+    let step = |connection: &str| {
+        envelope(
+            &Request {
+                messages: history(),
+                connection: Some(connection.into()),
+                ..tool_request("antigravity-gemini-3-pro")
+            },
+            "p",
+            1_796_615_263_017,
+        )
+    };
+    let sent = step("ses_a");
+    let labels = &sent["request"]["labels"];
+    let trajectory = labels["trajectory_id"].as_str().unwrap();
+
+    assert_eq!(labels["last_step_index"], "4");
+    assert_eq!(labels["request_id"], format!("{trajectory}-2"));
+    assert_eq!(labels["trajectory_source"], "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT");
+    assert!(labels["last_execution_id"].as_str().is_some_and(|id| id.len() == 36));
+    let root = labels["root_cascade_id"].as_str().unwrap();
+    assert_eq!(sent["requestId"], format!("agent/{root}/1796615263017/{trajectory}/5"));
+
+    let worker = step("ses_b");
+    assert_eq!(
+        worker["request"]["sessionId"], sent["request"]["sessionId"],
+        "one tree, one session id"
+    );
+    assert_eq!(worker["request"]["labels"]["root_cascade_id"], root);
+    assert_ne!(worker["request"]["labels"]["cascade_id"], labels["cascade_id"]);
+    assert_eq!(
+        step("ses_a")["request"]["labels"],
+        *labels,
+        "the same session says the same"
+    );
+}
+
+#[test]
+fn user_turns_are_enclosed_and_tool_results_go_back_as_the_models_turn() {
+    let sent = envelope(
+        &Request {
+            messages: history(),
+            ..tool_request("antigravity-gemini-3-pro")
+        },
+        "p",
+        0,
+    );
+    let contents = sent["request"]["contents"].as_array().unwrap();
+
+    assert_eq!(
+        contents[0]["parts"],
+        json!([{ "text": "<USER_REQUEST>\nhey\n</USER_REQUEST>" }])
+    );
+    assert_eq!(
+        contents[2]["parts"],
+        json!([{ "text": "<USER_REQUEST>\nread it\n\ncarefully\n</USER_REQUEST>" }])
+    );
+    let result = contents.last().unwrap();
+    assert_eq!(result["role"], "model");
+    assert_eq!(
+        result["parts"][0]["functionResponse"]["response"],
+        json!({ "output": "text" })
+    );
+}
+
+#[test]
+fn the_body_is_written_as_antigravitys_protojson_writes_it() {
+    let request = Request {
+        messages: history(),
+        ..tool_request("antigravity-gemini-3-pro")
+    };
+    let sent = String::from_utf8(super::proto::to_vec(&envelope(&request, "p", 0))).unwrap();
+
+    assert!(sent.starts_with(r#"{"project":"p", "requestId":"agent/"#), "{sent}");
+    let at = |needle: &str| {
+        sent.find(needle)
+            .unwrap_or_else(|| panic!("{needle} missing from {sent}"))
+    };
+    assert!(at(r#""contents":"#) < at(r#""systemInstruction":"#));
+    assert!(at(r#""systemInstruction":"#) < at(r#""tools":"#));
+    assert!(at(r#""tools":"#) < at(r#""labels":"#));
+    assert!(at(r#""labels":"#) < at(r#""generationConfig":"#));
+    assert!(at(r#""generationConfig":"#) < at(r#""sessionId":"#));
+    assert!(sent.ends_with(r#", "model":"gemini-3-pro", "userAgent":"antigravity", "requestType":"agent"}"#));
+    at(
+        r#"{"role":"model", "parts":[{"functionCall":{"id":"call_7", "name":"read", "args":{"Bypass":true, "path":"a"}}"#,
+    );
+    at(r#"{"name":"read", "description":"Reads a file", "parameters":{"type":"OBJECT", "#);
+    at(r#""maxOutputTokens":100"#);
+}
+
+#[test]
+fn int64_schema_fields_are_strings_and_whole_floats_have_no_fraction() {
+    let body = json!({
+        "request": {
+            "tools": [{ "functionDeclarations": [{ "name": "t", "parameters": {
+                "type": "ARRAY", "minItems": 1, "items": { "type": "NUMBER", "minimum": 2.0, "maximum": 2.5 },
+            } }] }],
+        },
+    });
+    let sent = String::from_utf8(super::proto::to_vec(&body)).unwrap();
+
+    assert!(
+        sent.contains(
+            r#""parameters":{"type":"ARRAY", "items":{"type":"NUMBER", "minimum":2, "maximum":2.5}, "minItems":"1"}"#
+        ),
+        "{sent}"
+    );
+}
+
+#[tokio::test]
+async fn the_model_list_names_each_level_s_enum_thinking_and_output_limit() {
+    let listing = json!({ "models": {
+        "gemini-9-probe-high": { "displayName": "Probe (High)", "model": "MODEL_PLACEHOLDER_M1", "thinkingLevel": 3, "maxOutputTokens": 4096, "supportsThinking": true },
+        "gemini-9-probe-xhigh": { "displayName": "Probe (XHigh)", "model": "MODEL_PLACEHOLDER_M2", "thinkingLevel": 100, "maxOutputTokens": 8192, "supportsThinking": true },
+    } });
+    let (_fake, base) = fake(vec![("/v1internal:fetchAvailableModels", 200, listing.to_string())]).await;
+    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", crate::random_hex(8)));
+    std::fs::create_dir_all(&dir).unwrap();
+    let inventory = Inventory::new(&dir);
+    assert!(
+        inventory
+            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("p")), true)
+            .await
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let at = |level: &str| {
+        let request = Request {
+            reasoning: Some(Reasoning::Effort { level: level.into() }),
+            ..tool_request("antigravity-gemini-9-probe")
+        };
+        envelope(&request, "p", 0)["request"].clone()
+    };
+    let high = at("high");
+    assert_eq!(high["labels"]["model_enum"], "MODEL_PLACEHOLDER_M1");
+    assert_eq!(
+        high["generationConfig"],
+        json!({ "maxOutputTokens": 4096, "thinkingConfig": { "includeThoughts": true, "thinkingLevel": "HIGH" } })
+    );
+    let xhigh = at("xhigh");
+    assert_eq!(xhigh["labels"]["model_enum"], "MODEL_PLACEHOLDER_M2");
+    assert_eq!(xhigh["generationConfig"]["thinkingConfig"]["thinkingLevel"], 100);
+    assert_eq!(xhigh["generationConfig"]["maxOutputTokens"], 8192);
+}
+
+#[test]
+fn requests_name_the_release_and_build_with_this_machine_s_os_and_architecture() {
+    let agent = user_agent();
+
+    assert!(
+        agent.starts_with("antigravity/hub/2.38.0 (aidev_client; os_type="),
+        "{agent}"
+    );
+    assert!(agent.ends_with("; cl=1035709027)"), "{agent}");
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        assert!(agent.contains("os_type=windows; arch=amd64"), "{agent}");
+    }
 }
 
 #[test]
@@ -389,11 +605,9 @@ async fn a_stream_is_read_from_inside_its_response_wrapper() {
     assert_eq!(text, "hello");
     let sent = fake.seen("/v1internal:streamGenerateContent");
     assert_eq!(sent.headers["authorization"], "Bearer access");
-    assert_eq!(sent.headers["accept"], "text/event-stream");
-    assert_eq!(
-        sent.headers["user-agent"],
-        "antigravity/hub/2.33.1 (aidev_client; os_type=darwin; arch=arm64)"
-    );
+    assert_eq!(sent.headers["content-type"], "application/json");
+    assert_eq!(sent.headers["user-agent"], user_agent().as_str());
+    assert!(sent.body.starts_with(r#"{"project":"proj-1", "#), "{}", sent.body);
     let body: Value = serde_json::from_str(&sent.body).unwrap();
     assert_eq!(
         (body["project"].as_str(), body["model"].as_str()),

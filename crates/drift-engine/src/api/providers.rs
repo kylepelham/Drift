@@ -245,7 +245,7 @@ pub(super) async fn oauth_finish(
             let code = crate::llm::antigravity::wait_for_callback(sign_in.port, &state)
                 .await
                 .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "oauth", error.to_string()))?;
-            crate::llm::antigravity::exchange(&engine.http, &code, &sign_in).await
+            crate::llm::antigravity::exchange(&code, &sign_in).await
         }
         _ => return Err(ApiError::not_found("oauth provider")),
     };
