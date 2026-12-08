@@ -1,6 +1,7 @@
 import { backgroundRun, delegatedChildId, delegatedTaskStatus } from "./tool-delegation";
 import { sessionBusy, taskActive, type EngineState } from "../engine/store";
 import { toolInput, toolMetadata } from "../engine/parts";
+import { callProcess } from "../engine/processes";
 import { useEngine } from "../engine";
 import { t } from "../state/i18n";
 import { Show } from "solid-js";
@@ -27,12 +28,9 @@ function movableNow(state: EngineState, part: ToolPart) {
 /** A command or subagent left running in the background while its conversation works, which the turn may wait for. */
 function frontable(state: EngineState, part: ToolPart): Move | null {
     if (!sessionBusy(state, part.sessionId)) return null;
-    const processId = toolMetadata(part)?.processId;
-    if (part.name === "bash" && typeof processId === "string") {
-        const running = state.processes[part.sessionId]?.some(
-            (process) => process.id === processId && process.state === "running",
-        );
-        return running ? { kind: "front", front: { processId } } : null;
+    if (part.name === "bash" && typeof toolMetadata(part)?.processId === "string") {
+        const process = callProcess(state, part);
+        return process?.state === "running" ? { kind: "front", front: { processId: process.id } } : null;
     }
     const task = backgroundRun(state, part)?.task;
 

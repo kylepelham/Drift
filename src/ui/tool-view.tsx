@@ -5,6 +5,7 @@ import { generatedImage, returnedImages, ToolImage, ToolThumbnails } from "./too
 import { awaitingPermission, shellTimeoutStatus, toolInfo } from "./tool-labels";
 import { DelegateDetails, delegateLabels, DelegateOrbit } from "./delegate-row";
 import { exploredDetail, exploredSingle, exploredSummary } from "./tool-run";
+import { callProcess, processTiming } from "../engine/processes";
 import { CoveredDuration, ToolDuration } from "./tool-duration";
 import { toolMetadata as toolMeta } from "../engine/parts";
 import { selectSession } from "../state/selection";
@@ -151,15 +152,21 @@ export function ToolView(props: { part: ToolPart }) {
         return delegatedStatus() ?? (status === "pending" ? "running" : status);
     };
 
+    // A command moved to or started in the background outlives its call; it runs as long as its process does.
+    const process = () => callProcess(engine.state, props.part);
+
     // A background launch returns at once; its time is the worker's own.
     const timing = () => {
         const task = background()?.task;
-        return task ? taskTiming(task) : state();
+        if (task) return taskTiming(task);
+        const running = process();
+        return running ? processTiming(running) : state();
     };
 
     const active = () => {
         if (awaitingPermission(engine.state, props.part)) return false;
         if (delegated()) return delegatedStatus() === "running";
+        if (process()?.state === "running") return true;
         return state().status === "running" || state().status === "pending";
     };
 

@@ -1,10 +1,12 @@
-import { mergeProcesses, putProcesses } from "../src/engine/processes";
+import { callProcess, mergeProcesses, processTiming, putProcesses } from "../src/engine/processes";
 import { createEngineState } from "../src/engine/store";
 import { createActions } from "../src/engine/actions";
 import { expect, test } from "bun:test";
 
 import type { ProcessRecord } from "../src/engine/processes";
 import type { Client } from "../src/engine/native/client";
+import type { EngineState } from "../src/engine/store";
+import type { ToolPart } from "../src/engine/parts";
 
 if (!("localStorage" in globalThis))
     Object.defineProperty(globalThis, "localStorage", { value: { getItem: () => null, setItem: () => undefined } });
@@ -31,6 +33,25 @@ test("an ended process is never brought back to running by a snapshot that raced
         ["a", "exited"],
         ["b", "running"],
     ]);
+});
+
+test("a command moved to the background runs and keeps time as long as its process does", () => {
+    const state = { processes: { session: [processRecord("p1", { startedAt: 100 })] } } as unknown as EngineState;
+    const call = {
+        type: "tool_call",
+        name: "bash",
+        sessionId: "session",
+        status: "done",
+        metadata: { processId: "p1" },
+    } as unknown as ToolPart;
+
+    expect(processTiming(callProcess(state, call)!)).toEqual({
+        status: "running",
+        time: { start: 100, end: undefined },
+    });
+    state.processes.session = [processRecord("p1", { startedAt: 100, state: "exited", endedAt: 400 })];
+    expect(processTiming(callProcess(state, call)!)).toEqual({ status: "completed", time: { start: 100, end: 400 } });
+    expect(callProcess(state, { ...call, name: "read" } as ToolPart)).toBeUndefined();
 });
 
 test("the dock lists a conversation's processes while any runs, newest first", async () => {
