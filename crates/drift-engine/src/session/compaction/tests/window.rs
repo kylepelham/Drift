@@ -40,6 +40,7 @@ fn used(input: u64) -> Vec<MessageWithParts> {
             ending: None,
             refusal: None,
             cache_miss: None,
+            from_agent: false,
         },
         parts: Vec::new(),
     }]

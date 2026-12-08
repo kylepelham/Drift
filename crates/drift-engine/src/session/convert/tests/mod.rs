@@ -40,6 +40,7 @@ fn message_with(role: Role, status: MessageStatus, parts: Vec<Part>) -> MessageW
             ending: None,
             refusal: None,
             cache_miss: None,
+            from_agent: false,
         },
         parts: parts
             .into_iter()

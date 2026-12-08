@@ -2913,6 +2913,8 @@ export interface components {
             error?: string | null;
             /** Format: int64 */
             finishedAt?: number | null;
+            /** @description A prompt an agent wrote for its subagent, not one a person typed. */
+            fromAgent?: boolean;
             /**
              * Format: int64
              * @description Monotonic time from the first generated block to its last content event, excluding request and tool waits.

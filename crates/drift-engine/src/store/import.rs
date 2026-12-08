@@ -274,6 +274,7 @@ mod tests {
             ending: None,
             refusal: None,
             cache_miss: None,
+            from_agent: false,
         };
         let part = PartRow {
             id: format!("prt_{n:016x}aaaaaaaa"),

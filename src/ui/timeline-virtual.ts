@@ -1,6 +1,6 @@
 import { clarificationAnswer } from "./clarification-answer";
+import { agentWritten, largeUserText } from "./message";
 import { messageText } from "../engine/store";
-import { largeUserText } from "./message";
 
 import type { MessageEntry } from "../engine/store";
 import type { Part } from "../engine/parts";
@@ -27,7 +27,7 @@ export function estimatedTimelineRow(
 
 function estimatedContentRow(entry: MessageEntry, shown: MessageEntry, parts: Part[], fontSize: number) {
     const text = messageText(shown);
-    const generated = parts.some((part) => part.type === "nudge");
+    const generated = agentWritten(entry, parts);
     if (entry.info.role === "user" && !generated && largeUserText(text))
         return Math.max(estimatedRow, Math.ceil(text.split("\n").length * fontSize * 1.6 + 62));
 

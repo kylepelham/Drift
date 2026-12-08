@@ -33,7 +33,7 @@ import {
     type InstructionUpdatePart,
 } from "./instruction-update";
 
-import type { ContextPart, ProcessExitPart } from "../engine/parts";
+import type { ContextPart, Part, ProcessExitPart } from "../engine/parts";
 import type { Message, MessageProblem } from "../engine/messages";
 
 /**
@@ -189,8 +189,8 @@ function UserBubble(props: { entry: MessageEntry; thinking?: boolean; spawned?: 
             commandNote(props.entry, (name) => engine.state.commands.some((command) => command.name === name)),
     );
     const text = () => clarification()?.text ?? messageText(props.entry);
-    // Seed prompts carried into spawned threads are machine-written and keep full Markdown.
-    const generated = () => props.entry.parts.some((part) => part.type === "nudge");
+    // Prompts an agent or the engine wrote are Markdown by design, never a raw paste.
+    const generated = () => agentWritten(props.entry);
     const files = () => props.entry.parts.filter((part) => part.type === "file");
     const plugins = () => props.entry.parts.filter((part): part is ContextPart => part.type === "context");
     const exits = () => props.entry.parts.filter((part): part is ProcessExitPart => part.type === "process_exit");
@@ -365,6 +365,11 @@ function spawnedInstruction(text: string): ClarificationAnswer {
 
 export function largeUserText(text: string) {
     return text.length >= 2000 || text.split("\n", 41).length > 40;
+}
+
+/** A prompt no person typed: an agent's brief to its subagent, or one carrying the engine's nudges. */
+export function agentWritten(entry: MessageEntry, parts: Part[] = entry.parts) {
+    return !!entry.info.fromAgent || parts.some((part) => part.type === "nudge");
 }
 
 function AssistantFlow(props: { entry: MessageEntry; footer?: boolean; groups?: PartGroup[]; hideError?: boolean }) {

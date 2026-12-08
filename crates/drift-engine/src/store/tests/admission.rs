@@ -82,6 +82,7 @@ fn a_reused_submission_id_is_settled_inside_the_admission() {
                     parts: vec![Part::Text { text: "hi".into() }],
                     submission: Some(("sub_1", hash)),
                     handover: Handover::default(),
+                    from_agent: false,
                 },
             )
             .unwrap()

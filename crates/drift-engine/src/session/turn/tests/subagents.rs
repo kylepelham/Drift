@@ -27,7 +27,12 @@ async fn a_task_runs_a_hidden_child_and_returns_its_reply() {
         child.title, "Check a.txt (@general subagent)",
         "general takes a task when no type is given"
     );
-    assert_eq!(h.engine.store.transcript(&child_id).unwrap().len(), 3);
+    let worker = h.engine.store.transcript(&child_id).unwrap();
+    assert_eq!(worker.len(), 3);
+    assert!(
+        worker[0].info.from_agent && !messages[0].info.from_agent,
+        "the brief is the agent's words, the user's prompt is not"
+    );
     let listed = h
         .engine
         .store

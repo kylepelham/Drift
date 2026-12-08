@@ -137,6 +137,7 @@ impl Engine {
                 submission,
                 abort: None,
                 delivery: None,
+                from_agent: false,
             },
         ) {
             Ok(admitted) => {

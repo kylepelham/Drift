@@ -272,6 +272,8 @@ pub(in crate::session) struct Admission<'a> {
     /// It starts a turn of its own or is refused as busy; it never joins a running turn (a queued prompt).
     pub(in crate::session) new_turn_only: bool,
     pub(super) config: Option<&'a Config>,
+    /// An agent wrote the prompt for its subagent.
+    pub(super) from_agent: bool,
 }
 
 /// A prepared prompt and its Stop fence and delivery bookkeeping.
@@ -281,6 +283,7 @@ pub(super) struct FencedPrompt<'a> {
     pub submission: Option<(&'a str, &'a str)>,
     pub abort: Option<&'a CancellationToken>,
     pub delivery: Option<&'a str>,
+    pub from_agent: bool,
 }
 
 struct CallBatch {
@@ -611,6 +614,7 @@ impl Engine {
             submission: None,
             abort: Some(abort),
             delivery: None,
+            from_agent: false,
         };
         match self.admit_fenced(session_id, prompt) {
             Ok(admitted) => {

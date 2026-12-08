@@ -279,6 +279,7 @@ impl Engine {
             submission: None,
             abort: None,
             delivery: None,
+            from_agent: false,
         };
         let admitted = self.admit_fenced(session_id, prompt)?;
 

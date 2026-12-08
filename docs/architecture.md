@@ -553,8 +553,10 @@ transcript arriving on open renders its last rows only, never its first ones and
 (opening a 50,000-part thread went from 462ms of blocking to 13ms). Sidebar and task rows find a
 worker's task through an index built once per task list, which replaced a scan of every task per
 worker. Assistant output is unaffected, and machine-written user-role text keeps full
-Markdown by carrying `metadata.generated` on its text part, which both spawn-thread
-producers set. Compaction summaries are assistant messages and were never affected.
+Markdown: an agent's brief to its subagent carries `message.fromAgent` (migration 60, set only on
+the first prompt of a worker an agent launched, never a `/subagent` the user typed), and prompts
+carrying the engine's nudges count too. Compaction summaries are assistant messages and were never
+affected.
 
 ## Window placement
 

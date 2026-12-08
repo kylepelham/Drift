@@ -120,10 +120,11 @@ impl Engine {
     pub(in crate::session) async fn submit_planned(
         self: &Arc<Self>,
         session_id: &str,
-        prompt: Prompt,
-        mut plan: Plan,
+        planned: (Prompt, Plan),
         parent: &CancellationToken,
+        from_agent: bool,
     ) -> Result<Receipt, TurnError> {
+        let (prompt, mut plan) = planned;
         let abort = parent.child_token();
         loop {
             if abort.is_cancelled() {
@@ -149,7 +150,10 @@ impl Engine {
             plan,
             abort,
             payload_hash: &hash,
-            admission: Admission::default(),
+            admission: Admission {
+                from_agent,
+                ..Admission::default()
+            },
         };
         self.start(session_id, prompt, start)
     }
@@ -190,6 +194,7 @@ impl Engine {
                 submission,
                 abort: Some(&abort),
                 delivery: how.delivery,
+                from_agent: how.from_agent,
             };
             let admitted = self.admit_fenced(session_id, prompt)?;
             self.count_as_read(session_id, &prepared.read);
@@ -234,6 +239,7 @@ impl Engine {
             submission,
             abort,
             delivery,
+            from_agent,
         } = prompt;
         let _fence = self.workers.fence();
         if abort.is_some_and(CancellationToken::is_cancelled) {
@@ -260,6 +266,7 @@ impl Engine {
             parts,
             submission,
             handover,
+            from_agent,
         };
         let admitted = self.store.admit_delivering(session_id, admission);
         for task in &held {
@@ -385,6 +392,7 @@ impl Engine {
             submission,
             abort: how.parent,
             delivery: how.delivery,
+            from_agent: how.from_agent,
         };
 
         let admitted = self.admit_fenced(session_id, prompt)?;

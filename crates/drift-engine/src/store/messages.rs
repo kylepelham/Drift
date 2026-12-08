@@ -16,14 +16,15 @@ const PARTS_IN_RANGE: &str = "SELECT p.id, p.session_id, p.json, p.message_id, p
      FROM message m JOIN part p ON p.message_id = m.id
      WHERE m.session_id = ?1 AND m.id >= ?2 AND m.id <= ?3 ORDER BY m.id, p.id";
 
-const MESSAGE_COLUMNS: &str = "id, session_id, role, status, model_provider, model_id, usage_json, cost, error, created_at, finished_at, summary, agent, ending, generation_ms, account, refusal_json, cache_miss";
+const MESSAGE_COLUMNS: &str = "id, session_id, role, status, model_provider, model_id, usage_json, cost, error, created_at, finished_at, summary, agent, ending, generation_ms, account, refusal_json, cache_miss, from_agent";
 
 pub(super) struct NewMessage<'a> {
-    session_id: &'a str,
+    pub(super) session_id: &'a str,
     role: Role,
     model: Option<&'a ModelRef>,
     agent: Option<&'a str>,
     summary: bool,
+    from_agent: bool,
 }
 
 impl<'a> NewMessage<'a> {
@@ -34,6 +35,15 @@ impl<'a> NewMessage<'a> {
             model,
             agent: None,
             summary: false,
+            from_agent: false,
+        }
+    }
+
+    /// A user prompt, from_agent when an agent wrote it for its subagent.
+    pub(super) fn prompt(session_id: &'a str, model: &'a ModelRef, from_agent: bool) -> Self {
+        Self {
+            from_agent,
+            ..Self::new(session_id, Role::User, Some(model))
         }
     }
 }
@@ -310,6 +320,7 @@ fn map_message(row: &Row) -> rusqlite::Result<Message> {
             .zip(model)
             .map(|(provider, model)| ModelRef { provider, model }),
         agent: row.get(12)?,
+        from_agent: row.get(18)?,
         usage: serde_json::from_str(&usage).unwrap_or_default(),
         cost: row.get(7)?,
         error: row.get(8)?,
@@ -405,6 +416,7 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
         model,
         agent,
         summary,
+        from_agent,
     } = new;
     let agent = match agent {
         Some(agent) => Some(agent.to_string()),
@@ -424,6 +436,7 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
         },
         model: model.cloned(),
         agent,
+        from_agent,
         usage: Usage::default(),
         cost: 0.0,
         error: None,
@@ -438,11 +451,11 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
     };
 
     connection.prepare_cached(
-        "INSERT INTO message(id, session_id, role, status, model_provider, model_id, usage_json, cost, created_at, summary, agent)
-         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10)"
+        "INSERT INTO message(id, session_id, role, status, model_provider, model_id, usage_json, cost, created_at, summary, agent, from_agent)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10, ?11)"
     )?.execute(params![message.id, message.session_id, role_str(role), status_str(message.status),
         model.map(|model| &model.provider), model.map(|model| &model.model), serde_json::to_string(&message.usage).unwrap(),
-        message.created_at, summary, message.agent])?;
+        message.created_at, summary, message.agent, from_agent])?;
 
     Ok(message)
 }

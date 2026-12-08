@@ -3,7 +3,7 @@ use super::messages::{NewMessage, insert_message};
 use super::parts::insert_part;
 use super::sessions::{session_in, transaction};
 use crate::id;
-use crate::session::types::{Message, ModelRef, Part, PartRow, Revert, Role, Session};
+use crate::session::types::{Message, ModelRef, Part, PartRow, Revert, Session};
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[cfg(test)]
@@ -15,6 +15,8 @@ pub struct Admission<'a> {
     pub parts: Vec<Part>,
     pub submission: Option<(&'a str, &'a str)>,
     pub handover: Handover<'a>,
+    /// An agent wrote the prompt for its subagent.
+    pub from_agent: bool,
 }
 
 /// How an admission ended. Only `New` wrote anything.
@@ -98,6 +100,7 @@ impl Store {
             parts,
             submission,
             handover: Handover::default(),
+            from_agent: false,
         };
 
         match self.admit_delivering(session_id, admission)? {
@@ -113,6 +116,7 @@ impl Store {
             parts,
             submission,
             handover,
+            from_agent,
         } = admission;
         let connection = self.lock();
         let Handover { delivery, held } = handover;
@@ -138,7 +142,8 @@ impl Store {
 
             let carried = held_parts(connection, session_id, held)?;
             let parts = carried.into_iter().chain(parts).collect();
-            admit_in(connection, session_id, pick, parts, submission).map(|admitted| Admit::New(Box::new(admitted)))
+            let message = NewMessage::prompt(session_id, pick.model, from_agent);
+            admit_in(connection, message, pick, parts, submission).map(|admitted| Admit::New(Box::new(admitted)))
         })
     }
 
@@ -160,11 +165,12 @@ fn held_parts(connection: &Connection, session_id: &str, held: Vec<(String, Part
 
 fn admit_in(
     connection: &Connection,
-    session_id: &str,
+    message: NewMessage<'_>,
     pick: Pick,
     parts: Vec<Part>,
     submission: Option<(&str, &str)>,
 ) -> rusqlite::Result<Admitted> {
+    let session_id = message.session_id;
     let Pick {
         model,
         variant,
@@ -193,7 +199,7 @@ fn admit_in(
             .execute(params![session_id, id::now_ms()])?;
     }
 
-    let message = insert_message(connection, NewMessage::new(session_id, Role::User, Some(model)))?;
+    let message = insert_message(connection, message)?;
     if let Some((id, hash)) = submission {
         connection.prepare_cached("INSERT INTO submission(id, session_id, message_id, payload_hash, created_at) VALUES(?1, ?2, ?3, ?4, ?5)")?
             .execute(params![id, session_id, message.id, hash, id::now_ms()])?;

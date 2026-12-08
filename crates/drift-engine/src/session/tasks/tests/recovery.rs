@@ -147,6 +147,7 @@ async fn a_delivery_that_already_landed_carries_no_held_result_with_it() {
                 parts: vec![],
                 submission: None,
                 handover,
+                from_agent: false,
             },
         )
         .unwrap();

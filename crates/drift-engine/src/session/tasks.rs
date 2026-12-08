@@ -749,8 +749,14 @@ impl Engine {
         token: &CancellationToken,
     ) -> &'static str {
         let (mut prompt, mut plan, mut hold) = next;
+        // Only the brief is the launching agent's words; later prompts are the engine waking it.
+        let mut from_agent = task.reason != super::command::subagent::USER_REASON;
         let (state, text, outcome) = loop {
-            if let Err(error) = self.submit_planned(&task.session_id, prompt, plan, token).await {
+            let submitted = self
+                .submit_planned(&task.session_id, (prompt, plan), token, from_agent)
+                .await;
+            from_agent = false;
+            if let Err(error) = submitted {
                 break unstarted(error);
             }
             self.turns.wait_idle(&task.session_id, &CancellationToken::new()).await;

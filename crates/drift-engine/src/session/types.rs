@@ -137,6 +137,9 @@ pub struct Message {
     /// The agent the session ran as when this was written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// A prompt an agent wrote for its subagent, not one a person typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_agent: bool,
     pub usage: Usage,
     pub cost: f64,
     #[serde(skip_serializing_if = "Option::is_none")]

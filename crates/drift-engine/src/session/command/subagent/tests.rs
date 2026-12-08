@@ -142,6 +142,8 @@ async fn async_starts_a_user_worker_and_notes_it_without_a_turn_until_its_result
         h.engine.store.task(&task.id).unwrap().unwrap().state,
         TaskState::Replied
     );
+    let brief = &h.engine.store.transcript(&task.session_id).unwrap()[0];
+    assert!(!brief.info.from_agent, "the user wrote this brief");
 }
 
 #[tokio::test]

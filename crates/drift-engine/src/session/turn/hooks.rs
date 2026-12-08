@@ -118,6 +118,7 @@ impl Engine {
             submission: None,
             abort: Some(abort),
             delivery: None,
+            from_agent: false,
         };
 
         match self.admit_fenced(&plan.session.id, prompt) {
