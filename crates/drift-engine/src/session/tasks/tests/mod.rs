@@ -12,6 +12,7 @@ use super::*;
 mod delivery;
 mod endings;
 mod launch;
+mod mail;
 mod moves;
 mod recovery;
 mod restarts;

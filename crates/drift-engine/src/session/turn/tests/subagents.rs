@@ -301,7 +301,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
     let requests = h.provider.requests.lock().unwrap().clone();
     assert!(offered(&requests[1], "task"), "the first level may delegate");
     assert!(requests[1].system.contains("# Subagents"));
-    for name in ["task_output", "task_stop", "read_thread"] {
+    for name in ["task_output", "task_message", "task_stop", "read_thread"] {
         assert!(!offered(&requests[1], name), "{name} stays with the conversation");
     }
     assert!(!offered(&requests[2], "task"), "the second level is the last");

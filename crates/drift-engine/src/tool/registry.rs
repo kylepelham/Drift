@@ -35,6 +35,7 @@ impl Registry {
                 Arc::new(findings::ReportFindings),
                 Arc::new(task::Task),
                 Arc::new(task::TaskOutput),
+                Arc::new(task::TaskMessage),
                 Arc::new(task::TaskStop),
                 Arc::new(task::ReadThread),
                 Arc::new(worktree::Create::new(bash)),

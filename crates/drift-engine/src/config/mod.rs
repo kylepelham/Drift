@@ -735,6 +735,7 @@ fn builtin_agents() -> Vec<Agent> {
                 "question",
                 "task",
                 "task_output",
+                "task_message",
                 "task_stop",
                 "read_thread",
             ],
