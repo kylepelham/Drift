@@ -68,22 +68,13 @@ impl Workers {
         self.mail.lock().unwrap().remove(task_id);
     }
 
-    /// Returns once the worker has a message waiting.
-    pub(super) async fn mail_waiting(&self, task_id: &str) {
-        loop {
-            // Made before the check, so a message posted between the check and the wait still wakes it.
-            let came = self.mail_came.notified();
-            if self
-                .mail
-                .lock()
-                .unwrap()
-                .get(task_id)
-                .is_some_and(|letters| !letters.is_empty())
-            {
-                return;
-            }
-            came.await;
-        }
+    /// Whether the worker has a message it has not read.
+    pub(super) fn has_mail(&self, task_id: &str) -> bool {
+        self.mail
+            .lock()
+            .unwrap()
+            .get(task_id)
+            .is_some_and(|letters| !letters.is_empty())
     }
 }
 

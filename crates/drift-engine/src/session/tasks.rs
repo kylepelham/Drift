@@ -780,9 +780,12 @@ impl Engine {
                 Err(end) => break end,
             }
         };
-        // A subagent's background processes are its own tools; they end with its run.
+        // A subagent's background processes are its own tools; they end with its run, as do workers it left running.
         self.processes.stop_session(&task.session_id);
         self.browsers.stop_session(&task.session_id);
+        if self.owed_workers(&task.session_id) {
+            self.stop_workers(&mut self.workers.fence(), &task.session_id);
+        }
         self.end_task(&task.id, state, &text);
         self.workers.forget(&task.id);
 
@@ -896,7 +899,14 @@ impl Engine {
             return self.hold(&task.id);
         };
 
-        let wakes = matches!(task.state, TaskState::Replied | TaskState::Failed);
+        let to_worker = self
+            .store
+            .session(owner)
+            .ok()
+            .flatten()
+            .is_some_and(|session| session.visibility == super::types::Visibility::Hidden);
+        // A subagent reads its own workers' results in its running turn, else as its next turn starts; never a new one.
+        let wakes = !to_worker && matches!(task.state, TaskState::Replied | TaskState::Failed);
         let mut parts = vec![result_part(task)];
         if wakes && let Some(text) = self.busy_note(owner) {
             parts.push(Part::Nudge { text });
@@ -918,6 +928,7 @@ impl Engine {
 
         match self.admit(owner, prompt, how).await {
             Ok(_) | Err(TurnError::SubmissionReused) => self.publish_task(&task.id),
+            Err(_) if to_worker => self.hold(&task.id),
             Err(TurnError::Stopped) => self.hold(&task.id),
             // The result stays owed with its reason; the parent's next job end or a repair retries it.
             Err(error) => {
@@ -938,6 +949,8 @@ impl Engine {
         if self.store.hold_task(task_id).unwrap_or(false) {
             self.publish_task(task_id);
         }
+        // A subagent waiting between turns takes it now.
+        self.workers.mail_came.notify_waiters();
     }
 
     /// Gives up the claims `claimant` holds. A finished background result left owed goes out by itself.

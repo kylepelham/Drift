@@ -276,7 +276,7 @@ async fn at_depth_one_subagents_are_not_offered_delegation_and_cannot_call_it() 
 }
 
 #[tokio::test]
-async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow() {
+async fn a_subagent_delegates_only_as_deep_as_settings_allow() {
     let h = harness().await;
     let offered = |request: &llm::Request, name: &str| request.tools.iter().any(|tool| tool.name == name);
     h.engine
@@ -290,7 +290,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
         ))
         .push(tool_call(
             "task",
-            r#"{"description": "Find callers", "prompt": "Who calls parse?", "subagent_type": "general", "run_in_background": true}"#,
+            r#"{"description": "Find callers", "prompt": "Who calls parse?", "subagent_type": "general"}"#,
         ))
         .push(text("main.rs calls parse"))
         .push(text("survey done: main.rs"))
@@ -314,7 +314,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
     assert_eq!(call.status, ToolStatus::Done);
     assert!(
         call.output.unwrap().starts_with("main.rs calls parse"),
-        "it waited for its own subagent, background asked or not"
+        "it waited for its own foreground subagent"
     );
     let grandchild = h
         .engine

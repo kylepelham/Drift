@@ -123,3 +123,34 @@ async fn a_worker_waiting_on_a_command_wakes_for_a_message_then_waits_again() {
     .await;
     assert_eq!(tasks(&h)[0].result.as_deref(), Some("built for arm64"));
 }
+
+#[tokio::test]
+async fn a_subagent_runs_its_own_worker_in_the_background_and_reports_after_reading_its_result() {
+    let h = harness().await;
+    h.provider
+        .push_for("PARENT", launches(&[background("Lead", "LEAD go")]))
+        .push_for("PARENT", text("launched"))
+        .push_for("PARENT", text("result noted"))
+        .push_for("LEAD go", launches(&[background("Helper", "HELPER go")]))
+        .push_for("LEAD go", text("helper started, carrying on"))
+        .push_for("LEAD go", text("lead done with the helper's find"))
+        .push_slow_for("HELPER go", Duration::from_millis(1500), text("helper found it"));
+    h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
+
+    until_started("the lead waits for its helper", || {
+        tasks(&h).first().is_some_and(|lead| lead.state == TaskState::Waiting)
+    })
+    .await;
+    let lead = tasks(&h).remove(0);
+    let helper = h.engine.store.tasks_of(&lead.session_id).unwrap().remove(0);
+    assert_eq!(helper.mode, Mode::Background, "a subagent's run_in_background is kept");
+
+    until_started("the lead reports", || tasks(&h)[0].state == TaskState::Replied).await;
+    assert_eq!(tasks(&h)[0].result.as_deref(), Some("lead done with the helper's find"));
+    assert!(h.engine.store.task(&helper.id).unwrap().unwrap().delivered);
+    assert_eq!(
+        sent_with(&h, "LEAD go", "helper found it"),
+        1,
+        "its next turn read the result once"
+    );
+}

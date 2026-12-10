@@ -7,5 +7,5 @@ Hands a self-contained job to a subagent and returns its final reply. The subage
 - Issue several `task` calls together when the jobs are independent.
 - To ask a finished subagent a follow-up, pass its `task_id`: it continues with everything it already found, so you need not repeat the context.
 - The user sees a subtask row while it runs but not its transcript.
-- A subagent's own subagents always run in the foreground: it waits for each, and issues several together to run them at once.
+- A subagent can launch its own subagents in the background too: their results reach it in its running turn, or wake it once that turn has ended, and it does not finish until every one of them has reported.
 - With `run_in_background: true` the call returns at once with a task id and you keep working. The result arrives in this conversation as a `<task-result>` when the subagent finishes, even if your turn has ended by then. Do not sleep or poll for it; call `task_output` only when you cannot continue without the result, `task_message` to tell a running one something it needs instead of stopping and relaunching it, and `task_stop` to cancel one you no longer need.

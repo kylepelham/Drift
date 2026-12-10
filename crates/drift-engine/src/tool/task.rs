@@ -19,7 +19,7 @@ use crate::session::types::{Part, Visibility};
 use crate::store::{Launch, NewSession, NewTask};
 
 /// Tools a subagent is not offered: `task` only while the depth setting allows nesting, the rest never, as its own
-/// subagents run in the foreground and branches belong to conversations.
+/// workers' results reach it by themselves and branches belong to conversations.
 pub const DELEGATION: [&str; 5] = ["task", "task_output", "task_message", "task_stop", "read_thread"];
 
 const SUMMARY_CHARS: usize = 4_000;
@@ -91,14 +91,14 @@ impl Tool for Task {
         if self.stays_read_only(ctx, input) {
             return true;
         }
-        let Ok(parent) = delegating(ctx) else {
+        if delegating(ctx).is_err() {
             return false;
-        };
+        }
         let agent = resumable(ctx, input).ok().flatten().map_or_else(
             || input["subagent_type"].as_str().unwrap_or("general").to_string(),
             |earlier| earlier.agent,
         );
-        matches!(launch_mode(ctx, input, &agent, &parent), Ok((Mode::Background, _)))
+        matches!(launch_mode(ctx, input, &agent), Ok((Mode::Background, _)))
     }
 
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
@@ -113,7 +113,7 @@ impl Tool for Task {
                 |earlier| earlier.agent.as_str(),
             );
             let config = &ctx.config;
-            let (mode, reason) = launch_mode(ctx, &input, agent, &parent)?;
+            let (mode, reason) = launch_mode(ctx, &input, agent)?;
             let model = worker_model(ctx, &input, agent, &parent)?;
             let workdir = asked_workdir(ctx, &input)?;
             let tags = asked_tags(&input);
@@ -198,17 +198,9 @@ impl Tool for Task {
     }
 }
 
-/// How the worker runs and why: a subagent's own run in front, and a command's calls are the user's doing.
-fn launch_mode(
-    ctx: &Context,
-    input: &Value,
-    agent: &str,
-    parent: &crate::session::types::Session,
-) -> Result<(Mode, &'static str), ToolError> {
-    let (mode, reason) = match parent.visibility {
-        Visibility::Hidden => (Mode::Foreground, "a subagent's own"),
-        Visibility::Sibling => task_mode(ctx, input, agent)?,
-    };
+/// How the worker runs and why; a command's calls are the user's doing.
+fn launch_mode(ctx: &Context, input: &Value, agent: &str) -> Result<(Mode, &'static str), ToolError> {
+    let (mode, reason) = task_mode(ctx, input, agent)?;
 
     Ok((
         mode,

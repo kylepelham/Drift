@@ -240,9 +240,14 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
 - Delegation is three levels deep by default, as Claude Code's spawn depth is. Settings >
   Execution > Subagents > Subagent depth (`delegationDepth`, 1 to 3) sets it; above 1, subagents
   delegate too: a subagent is offered `task` while it is fewer levels down than the setting, and
-  `task` refuses from one any deeper. Its own subagents always run in the foreground (a
-  `run_in_background` is ignored), so their results never arrive after it has reported; several
-  calls in one message still run at once, Stop reaches them through the call's own token, and they
+  `task` refuses from one any deeper. Its own subagents run as a conversation's do, in the
+  foreground or with `run_in_background`. A background one's result steers into the subagent's
+  running turn, or, once that turn has ended, is held and runs its next turn (`deliver_claimed`
+  never starts one by itself in a hidden session). A subagent whose turn ends with its own workers
+  still running or unread gives up its slot and waits for them like a `wake` command
+  (`tasks/waiting.rs`), so it reports only after all of them have; when it ends any other way, those
+  still running are stopped. Foreground calls in one message still run at once, Stop reaches them
+  through the call's own token, and they
   take no background slot. `task_output`, `task_stop` and `read_thread` stay with conversations,
   and a subagent cannot be branched from. Explore lists its tools without `task`, so it never
   delegates (Claude's Explore is denied its Agent tool the same way).

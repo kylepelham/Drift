@@ -32,8 +32,9 @@ impl Engine {
             .collect()
     }
 
-    /// What runs a worker again after a turn that replied: a message it was sent, else the end of a command it
-    /// waits on, holding no slot meanwhile; `Ok(None)` when it has neither and is done, `Err` how it ends instead.
+    /// What runs a worker again after a turn that replied: a message it was sent, a result of a worker it launched in
+    /// the background, or the end of a command it waits on, holding no slot meanwhile; `Ok(None)` when it has none
+    /// of these coming and is done, `Err` how it ends instead.
     pub(super) async fn next_turn<'a>(
         self: &'a Arc<Self>,
         task: &TaskRecord,
@@ -41,7 +42,7 @@ impl Engine {
         token: &CancellationToken,
     ) -> Result<Option<(Prompt, Plan, Hold<'a>)>, End> {
         let waits_on = self.waits_on(&task.session_id);
-        if !waits_on.is_empty() {
+        if !waits_on.is_empty() || self.owed_workers(&task.session_id) {
             drop(hold);
             return self.wait_on(task, &waits_on, token).await.map(Some);
         }
@@ -56,8 +57,33 @@ impl Engine {
         }
     }
 
-    /// Gives the worker's slots back until one of `commands` ends or it is sent a message, then takes them again and
-    /// plans the turn that reads it; `Err` is how the worker ends instead.
+    /// Whether workers `session_id` launched in the background still run or have results it has not read.
+    pub(super) fn owed_workers(&self, session_id: &str) -> bool {
+        self.store
+            .tasks_of(session_id)
+            .unwrap_or_default()
+            .iter()
+            .any(|task| task.mode == Mode::Background && (!task.state.is_terminal() || !task.delivered))
+    }
+
+    /// Returns once the worker has a message or a held result of its own worker to read.
+    async fn news(&self, task: &TaskRecord) {
+        loop {
+            // Made before the check, so news arriving between the check and the wait still wakes it.
+            let came = self.workers.mail_came.notified();
+            let held = self
+                .store
+                .held_tasks(&task.session_id)
+                .is_ok_and(|held| !held.is_empty());
+            if held || self.workers.has_mail(&task.id) {
+                return;
+            }
+            came.await;
+        }
+    }
+
+    /// Gives the worker's slots back until one of `commands` ends, it is sent a message or one of its workers'
+    /// results comes, then takes them again and plans the turn that reads it; `Err` is how the worker ends instead.
     async fn wait_on<'a>(
         self: &'a Arc<Self>,
         task: &TaskRecord,
@@ -75,14 +101,15 @@ impl Engine {
         self.mark_waiting(task, true);
         self.nudge_busy(&task.parent_session_id, task.generation);
 
-        let mailed = tokio::select! {
-            ended = first_end(commands, token) => if ended { false } else { return Err(stopped()) },
-            () = self.workers.mail_waiting(&task.id) => true,
+        let told = tokio::select! {
+            ended = first_end(commands, token), if !commands.is_empty() => if ended { false } else { return Err(stopped()) },
+            () = self.news(task) => true,
+            () = token.cancelled() => return Err(stopped()),
         };
         let hold = self.take_hold(task, token).await.ok_or_else(stopped)?;
         self.mark_waiting(task, false);
         let prompt = Prompt {
-            parts: exits(commands, mailed),
+            parts: exits(commands, told),
             ..Prompt::default()
         };
 
@@ -187,14 +214,15 @@ async fn first_end(commands: &[Arc<Handle>], token: &CancellationToken) -> bool 
     }
 }
 
-/// How the commands that ended did, as the prompt that runs the worker again; one woken by a message may have none.
-fn exits(commands: &[Arc<Handle>], mailed: bool) -> Vec<Part> {
+/// How the commands that ended did, as the prompt that runs the worker again; one woken by a message or a result
+/// may have none.
+fn exits(commands: &[Arc<Handle>], told: bool) -> Vec<Part> {
     let parts: Vec<Part> = commands
         .iter()
         .filter(|handle| handle.exit().is_some() && handle.claim_report())
         .map(|handle| exit_part(handle))
         .collect();
-    if parts.is_empty() && !mailed {
+    if parts.is_empty() && !told {
         return vec![Part::Continuation {
             text: "The command you were waiting on ended.".into(),
         }];
