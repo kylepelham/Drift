@@ -723,6 +723,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Move long commands to the background",
     "drift.settings.shellHandoff.description":
         "A command still running at the time limit keeps going in the background instead of being stopped.",
+    "drift.settings.subagentWake.title": "Subagents wait on their commands",
+    "drift.settings.subagentWake.description":
+        "A subagent can start a command in the background, give up its slot and wait for it, then carry on when the command ends. Off, it waits in the foreground or its background commands end with its run.",
     "drift.settings.shellHandoff.limitTitle": "Move to the background after",
     "drift.settings.shellHandoff.limitDescription":
         "How long a shell command runs in the foreground before it moves to the background. Changes apply to new calls.",

@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::background::{HANDOFF_KEY, PROCESSES_KEY};
+use crate::background::{HANDOFF_KEY, PROCESSES_KEY, WAKE_KEY};
 use crate::browser::BrowserSettings;
 use crate::session::compaction::{AUTO_COMPACT_KEY, COMPACT_AT_KEY, CompactAt, MODEL_COMPACT_KEY};
 use crate::session::tasks::{BACKGROUND_TASKS_KEY, DELEGATION_DEPTH_KEY, LimitError, MAX_DELEGATION_DEPTH};
@@ -58,6 +58,10 @@ pub(super) struct EngineSettings {
     /// background processes are on. Left out of a PUT, it stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell_handoff: Option<bool>,
+    /// A subagent may wait on its background command with `wake`, giving up its slot until the command ends; only
+    /// while background processes are on. Left out of a PUT, it stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_wake: Option<bool>,
     /// Every session answers its own asks; only a deny rule still refuses. Left out of a PUT, it stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_accept_all: Option<bool>,
@@ -109,6 +113,8 @@ pub(super) struct EngineSettingsInput {
     #[serde(default)]
     pub shell_handoff: Option<bool>,
     #[serde(default)]
+    pub subagent_wake: Option<bool>,
+    #[serde(default)]
     pub auto_accept_all: Option<bool>,
     #[serde(default)]
     pub registry_sources: Option<Vec<SourceInput>>,
@@ -137,6 +143,7 @@ fn current(engine: &Engine) -> EngineSettings {
         background_processes: Some(engine.background_processes()),
         // The stored choice, so turning background processes back on restores it.
         shell_handoff: Some(engine.store.setting(HANDOFF_KEY).ok().flatten().unwrap_or(true)),
+        subagent_wake: Some(engine.store.setting(WAKE_KEY).ok().flatten().unwrap_or(true)),
         auto_accept_all: Some(engine.auto_accept_all()),
         registry_sources: Some(engine.registry_sources()),
         prompt_cache: Some(engine.prompt_cache()),
@@ -177,6 +184,9 @@ pub(super) async fn put(
     }
     if let Some(on) = body.shell_handoff {
         engine.store.set_setting(HANDOFF_KEY, &on)?;
+    }
+    if let Some(on) = body.subagent_wake {
+        engine.store.set_setting(WAKE_KEY, &on)?;
     }
     if let Some(on) = body.auto_accept_all {
         engine.set_auto_accept_all(on)?;

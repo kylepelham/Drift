@@ -726,6 +726,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Pasar comandos largos a segundo plano",
     "drift.settings.shellHandoff.description":
         "Un comando que sigue en ejecución al llegar al límite continúa en segundo plano en lugar de detenerse.",
+    "drift.settings.subagentWake.title": "Los subagentes esperan a sus comandos",
+    "drift.settings.subagentWake.description":
+        "Un subagente puede iniciar un comando en segundo plano, liberar su espacio y esperarlo, y continuar cuando el comando termine. Desactivado, espera en primer plano o sus comandos en segundo plano terminan con su ejecución.",
     "drift.settings.shellHandoff.limitTitle": "Pasar a segundo plano después de",
     "drift.settings.shellHandoff.limitDescription":
         "Cuánto tiempo se ejecuta un comando en primer plano antes de pasar a segundo plano. Se aplica a llamadas nuevas.",

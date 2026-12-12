@@ -684,6 +684,9 @@ export const drift = {
         "代理可以在后台启动命令，用进程工具查看，并在命令结束时收到通知。",
     "drift.settings.shellHandoff.title": "将耗时命令移到后台",
     "drift.settings.shellHandoff.description": "到达时间限制时仍在运行的命令会在后台继续运行，而不是被停止。",
+    "drift.settings.subagentWake.title": "子代理等待其命令",
+    "drift.settings.subagentWake.description":
+        "子代理可以在后台启动命令，让出其槽位并等待，命令结束后继续工作。关闭时，它在前台等待，或者其后台命令随运行一同结束。",
     "drift.settings.shellHandoff.limitTitle": "多久后移到后台",
     "drift.settings.shellHandoff.limitDescription": "命令在前台运行多久后移到后台。对新的调用生效。",
     "drift.shell.timeout.limit": "限制 {{duration}}",

@@ -686,6 +686,9 @@ export const drift = {
         "代理可以在背景啟動命令、用程序工具查看，並在命令結束時收到通知。",
     "drift.settings.shellHandoff.title": "將耗時命令移到背景",
     "drift.settings.shellHandoff.description": "到達時間限制時仍在執行的命令會在背景繼續執行，而不是被停止。",
+    "drift.settings.subagentWake.title": "子代理等待其命令",
+    "drift.settings.subagentWake.description":
+        "子代理可以在背景啟動命令，讓出其位置並等待，命令結束後繼續工作。關閉時，它會在前景等待，或其背景命令隨執行一同結束。",
     "drift.settings.shellHandoff.limitTitle": "多久後移到背景",
     "drift.settings.shellHandoff.limitDescription": "命令在前景執行多久後移到背景。對新的呼叫生效。",
     "drift.shell.timeout.limit": "限制 {{duration}}",

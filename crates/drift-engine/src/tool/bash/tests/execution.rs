@@ -490,6 +490,40 @@ async fn with_background_processes_off_bash_offers_no_background_and_refuses_one
 }
 
 #[tokio::test]
+async fn with_subagent_wake_off_bash_offers_no_wake_and_refuses_one_before_starting_it() {
+    let sandbox = Sandbox::new("bash-no-wake");
+    let bash = Bash::detect();
+    let offered = |sandbox: &Sandbox| bash.spec_for(&sandbox.ctx.engine);
+    assert!(offered(&sandbox).input_schema["properties"]["wake"].is_object());
+
+    sandbox
+        .ctx
+        .engine
+        .store
+        .set_setting(crate::background::WAKE_KEY, &false)
+        .unwrap();
+    let spec = offered(&sandbox);
+    assert!(spec.input_schema["properties"]["wake"].is_null());
+    assert!(
+        spec.input_schema["properties"]["background"].is_object(),
+        "background stays"
+    );
+
+    let refused = bash
+        .run(
+            &sandbox.ctx,
+            json!({ "command": "echo hi", "background": true, "wake": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(refused.0.contains("turned off in Settings"), "{}", refused.0);
+    assert!(
+        sandbox.ctx.engine.processes.of(&sandbox.ctx.session_id).is_empty(),
+        "nothing was started"
+    );
+}
+
+#[tokio::test]
 async fn python_prints_as_it_goes_and_a_subagent_is_told_to_wait_for_its_process() {
     let sandbox = Sandbox::new("bash-python");
     let bash = Bash::detect();

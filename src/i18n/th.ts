@@ -703,6 +703,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "ย้ายคำสั่งที่ใช้เวลานานไปเบื้องหลัง",
     "drift.settings.shellHandoff.description":
         "คำสั่งที่ยังทำงานเมื่อถึงเวลาที่กำหนดจะทำงานต่อในเบื้องหลังแทนการถูกหยุด",
+    "drift.settings.subagentWake.title": "เอเจนต์ย่อยรอคำสั่งของตน",
+    "drift.settings.subagentWake.description":
+        "เอเจนต์ย่อยสามารถเริ่มคำสั่งในเบื้องหลัง ปล่อยช่องของตนและรอคำสั่งนั้น แล้วทำงานต่อเมื่อคำสั่งเสร็จ เมื่อปิด จะรอในเบื้องหน้า หรือคำสั่งเบื้องหลังจะจบพร้อมกับการทำงานของมัน",
     "drift.settings.shellHandoff.limitTitle": "ย้ายไปเบื้องหลังหลังจาก",
     "drift.settings.shellHandoff.limitDescription":
         "ระยะเวลาที่คำสั่งทำงานอยู่เบื้องหน้าก่อนย้ายไปเบื้องหลัง ใช้กับการเรียกใหม่",

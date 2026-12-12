@@ -722,6 +722,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Uzun komutları arka plana taşı",
     "drift.settings.shellHandoff.description":
         "Süre sınırında hâlâ çalışan bir komut durdurulmak yerine arka planda çalışmaya devam eder.",
+    "drift.settings.subagentWake.title": "Alt ajanlar komutlarını bekler",
+    "drift.settings.subagentWake.description":
+        "Bir alt ajan arka planda bir komut başlatabilir, yerini bırakıp onu bekleyebilir ve komut bitince devam edebilir. Kapalıyken ön planda bekler ya da arka plan komutları çalışmasıyla birlikte sona erer.",
     "drift.settings.shellHandoff.limitTitle": "Şu süreden sonra arka plana taşı",
     "drift.settings.shellHandoff.limitDescription":
         "Bir komutun arka plana geçmeden önce ön planda ne kadar çalışacağı. Yeni çağrılara uygulanır.",

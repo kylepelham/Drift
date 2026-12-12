@@ -723,6 +723,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Przenoś długie polecenia do tła",
     "drift.settings.shellHandoff.description":
         "Polecenie wciąż działające po limicie czasu działa dalej w tle zamiast zostać zatrzymane.",
+    "drift.settings.subagentWake.title": "Podagenci czekają na swoje polecenia",
+    "drift.settings.subagentWake.description":
+        "Podagent może uruchomić polecenie w tle, zwolnić swoje miejsce i na nie czekać, a potem kontynuować, gdy polecenie się zakończy. Wyłączone: czeka na pierwszym planie albo jego polecenia w tle kończą się razem z jego działaniem.",
     "drift.settings.shellHandoff.limitTitle": "Przenieś do tła po",
     "drift.settings.shellHandoff.limitDescription":
         "Jak długo polecenie działa na pierwszym planie, zanim przejdzie do tła. Dotyczy nowych wywołań.",

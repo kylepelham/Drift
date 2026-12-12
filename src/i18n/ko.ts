@@ -710,6 +710,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "긴 명령을 백그라운드로 이동",
     "drift.settings.shellHandoff.description":
         "시간 제한에 도달해도 실행 중인 명령은 중지되지 않고 백그라운드에서 계속 실행됩니다.",
+    "drift.settings.subagentWake.title": "하위 에이전트가 명령을 기다림",
+    "drift.settings.subagentWake.description":
+        "하위 에이전트는 백그라운드에서 명령을 시작하고 자리를 비운 채 기다렸다가 명령이 끝나면 계속할 수 있습니다. 끄면 포그라운드에서 기다리거나 백그라운드 명령이 실행과 함께 끝납니다.",
     "drift.settings.shellHandoff.limitTitle": "다음 시간 후 백그라운드로 이동",
     "drift.settings.shellHandoff.limitDescription":
         "명령이 백그라운드로 이동하기 전에 포그라운드에서 실행되는 시간입니다. 새 호출에 적용됩니다.",

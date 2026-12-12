@@ -4,12 +4,14 @@ import { useEngine } from "../engine";
 import { Toggle } from "./controls";
 import { t } from "../state/i18n";
 
-/** Whether agents may run commands in the background, and whether a command at its limit moves there. */
+/** Whether agents may run commands in the background, whether a command at its limit moves there, and whether a
+ * subagent may wait on one. */
 export function createShellSettings() {
     const engine = useEngine();
     // Null until the engine answers, so a toggle never shows a guess.
     const [processes, setProcesses] = createSignal<boolean | null>(null);
     const [handoff, setHandoff] = createSignal<boolean | null>(null);
+    const [wake, setWake] = createSignal<boolean | null>(null);
     const [error, setError] = createSignal("");
 
     onMount(
@@ -19,6 +21,7 @@ export function createShellSettings() {
                 .then((settings) => {
                     setProcesses(settings.backgroundProcesses ?? true);
                     setHandoff(settings.shellHandoff ?? true);
+                    setWake(settings.subagentWake ?? true);
                 })
                 .catch(() => undefined),
     );
@@ -39,14 +42,17 @@ export function createShellSettings() {
         error,
         /** Hand-off works only while background processes are on, since the agent could not see the process otherwise. */
         handsOff: () => !!processes() && !!handoff(),
+        /** Waiting on a command needs background processes too. */
+        wakes: () => !!processes() && !!wake(),
         toggleProcesses: () => void change(setProcesses, !processes(), engine.actions.setBackgroundProcesses),
         toggleHandoff: () => void change(setHandoff, !handoff(), engine.actions.setShellHandoff),
+        toggleWake: () => void change(setWake, !wake(), engine.actions.setSubagentWake),
     };
 }
 
 export type ShellSettings = ReturnType<typeof createShellSettings>;
 
-/** The two switches, as rows of the Shell group. */
+/** The switches, as rows of the Shell group. */
 export function BackgroundRows(props: { settings: ShellSettings }) {
     const settings = () => props.settings;
 
@@ -76,6 +82,19 @@ export function BackgroundRows(props: { settings: ShellSettings }) {
                     checked={settings().handsOff()}
                     disabled={!settings().processes()}
                     onChange={settings().toggleHandoff}
+                />
+            </SettingsRow>
+            <SettingsRow
+                title={t("drift.settings.subagentWake.title")}
+                description={t("drift.settings.subagentWake.description")}
+                disabled={!settings().processes()}
+                onClick={settings().toggleWake}
+            >
+                <Toggle
+                    label={t("drift.settings.subagentWake.title")}
+                    checked={settings().wakes()}
+                    disabled={!settings().processes()}
+                    onChange={settings().toggleWake}
                 />
             </SettingsRow>
             <Show when={settings().error()}>

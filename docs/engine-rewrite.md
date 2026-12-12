@@ -1603,8 +1603,11 @@ goal retires them.
     The prompt a process's end adds folds like an answered question (`NoteBox`): how it ended and
     its description, opening to its command, the end of its output and the full log. The
     orchestrator's status and its nudges fold the same way.
-  - Settings > Execution > Shell has both switches, on by default and kept by the engine
-    (`backgroundProcesses`, `shellHandoff` in `/settings`). Background processes off: turns are not
+  - Settings > Execution > Shell has three switches, on by default and kept by the engine
+    (`backgroundProcesses`, `shellHandoff`, `subagentWake` in `/settings`). Subagents wait on their
+    commands off (or background processes off): bash's schema has no `wake` and a `wake: true` call
+    is refused before the command starts, so a subagent waits in the foreground or its background
+    commands end with its run. Background processes off: turns are not
     offered `process`, bash's schema has no `background`, its description says to pass a larger
     `timeout` and never start servers, and a `background: true` call is refused. Hand-off off, or
     background processes off: a command at its time limit is stopped and the call fails, as before.

@@ -104,6 +104,11 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         return requireClient().putSettings({ shellHandoff });
     }
 
+    /** Whether a subagent may wait on its background command with `wake`, giving up its slot until the command ends. */
+    async function setSubagentWake(subagentWake: boolean) {
+        return requireClient().putSettings({ subagentWake });
+    }
+
     /**
      * The engine answers this session's asks, and its subagents', except secrets and anything outside the workspace.
      */
@@ -302,6 +307,7 @@ export function createConfigActions({ requireClient, state, set, workspaces, not
         setKeepBusy,
         setBackgroundProcesses,
         setShellHandoff,
+        setSubagentWake,
         setBrowserSettings,
         browserEngines: () => requireClient().browserEngines(),
         downloadBrowserEngine: (engine: string) => requireClient().downloadBrowserEngine(engine),

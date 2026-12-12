@@ -66,6 +66,7 @@ impl Tool for Bash {
         self.spec_with(Limits {
             background: true,
             handoff: true,
+            wake: true,
         })
     }
 
@@ -73,6 +74,7 @@ impl Tool for Bash {
         self.spec_with(Limits {
             background: engine.background_processes(),
             handoff: engine.shell_handoff(),
+            wake: engine.subagent_wake(),
         })
     }
 
@@ -119,6 +121,11 @@ impl Tool for Bash {
                     "background commands are turned off in Settings; run it in the foreground with a `timeout`".into(),
                 ));
             }
+            if background && input["wake"].as_bool() == Some(true) && !context.engine.subagent_wake() {
+                return Err(ToolError(
+                    "waiting on commands with `wake` is turned off in Settings; run it in the foreground with a `timeout`, or in the background only for what you need while this turn runs".into(),
+                ));
+            }
             let started = Started {
                 command: command.to_string(),
                 title,
@@ -160,6 +167,8 @@ struct Limits {
     background: bool,
     /// At its time limit it moves to the background rather than being stopped.
     handoff: bool,
+    /// A subagent may wait on it with `wake`.
+    wake: bool,
 }
 
 impl Bash {
@@ -173,6 +182,8 @@ impl Bash {
         properties["detach"] = json!({ "type": "boolean", "description": "Start something meant to keep running on its own after this call, Stop and Drift closing: a desktop app (Docker Desktop, an editor), a browser or page the user asked to see, or a service they asked you to start and leave up. The call returns after a few seconds with what the launch printed; Drift does not watch, collect output from or stop it. Never for work whose output you need. Default false." });
         if limits.background {
             properties["background"] = json!({ "type": "boolean", "description": "Start it in the background and return its process id at once. Only for servers, watchers, or work you will do something else during; never for a command you would only wait for. Default false." });
+        }
+        if limits.background && limits.wake {
             properties["wake"] = json!({ "type": "boolean", "description": "Subagents only, with `background: true`: wait on this command without holding your run. End your turn after the call; when the command exits you run again with its output, and your slot goes to other work meanwhile. For something slow outside Drift (a test queue, a long job): run a command that blocks until it is done. Default false." });
         }
 

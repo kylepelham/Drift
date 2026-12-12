@@ -25,6 +25,8 @@ pub(crate) use monitor::Watcher;
 /// Settings: agents may run commands in the background, and a command at its time limit moves there.
 pub const PROCESSES_KEY: &str = "backgroundProcesses";
 pub const HANDOFF_KEY: &str = "shellHandoff";
+/// Settings: a subagent may wait on a command it started in the background without holding its slot.
+pub const WAKE_KEY: &str = "subagentWake";
 
 /// Ended processes a conversation keeps listed; older ones are forgotten.
 const ENDED_KEPT: usize = 20;

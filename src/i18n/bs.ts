@@ -716,6 +716,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Premjesti duge naredbe u pozadinu",
     "drift.settings.shellHandoff.description":
         "Naredba koja još radi na isteku vremena nastavlja u pozadini umjesto da bude zaustavljena.",
+    "drift.settings.subagentWake.title": "Podagenti čekaju svoje naredbe",
+    "drift.settings.subagentWake.description":
+        "Podagent može pokrenuti naredbu u pozadini, osloboditi svoje mjesto i čekati je, pa nastaviti kada naredba završi. Isključeno, čeka u prvom planu ili se njegove pozadinske naredbe završavaju s njegovim radom.",
     "drift.settings.shellHandoff.limitTitle": "Premjesti u pozadinu nakon",
     "drift.settings.shellHandoff.limitDescription":
         "Koliko dugo naredba radi u prvom planu prije prelaska u pozadinu. Primjenjuje se na nove pozive.",

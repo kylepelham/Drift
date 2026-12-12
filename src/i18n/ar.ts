@@ -704,6 +704,9 @@ export const drift = {
         "يمكن للوكلاء تشغيل الأوامر في الخلفية ومتابعتها بأداة العمليات، ويُبلَّغون عند انتهائها.",
     "drift.settings.shellHandoff.title": "نقل الأوامر الطويلة إلى الخلفية",
     "drift.settings.shellHandoff.description": "الأمر الذي لا يزال يعمل عند بلوغ المهلة يستمر في الخلفية بدل إيقافه.",
+    "drift.settings.subagentWake.title": "الوكلاء الفرعيون ينتظرون أوامرهم",
+    "drift.settings.subagentWake.description":
+        "يمكن للوكيل الفرعي بدء أمر في الخلفية والتخلي عن مكانه وانتظاره، ثم المتابعة عند انتهاء الأمر. عند الإيقاف، ينتظر في المقدمة أو تنتهي أوامره في الخلفية مع انتهاء تشغيله.",
     "drift.settings.shellHandoff.limitTitle": "النقل إلى الخلفية بعد",
     "drift.settings.shellHandoff.limitDescription":
         "المدة التي يعمل فيها الأمر في الواجهة قبل نقله إلى الخلفية. تنطبق على الاستدعاءات الجديدة.",

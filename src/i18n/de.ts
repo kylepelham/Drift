@@ -731,6 +731,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Lange Befehle in den Hintergrund verschieben",
     "drift.settings.shellHandoff.description":
         "Ein Befehl, der beim Zeitlimit noch läuft, läuft im Hintergrund weiter, statt gestoppt zu werden.",
+    "drift.settings.subagentWake.title": "Subagenten warten auf ihre Befehle",
+    "drift.settings.subagentWake.description":
+        "Ein Subagent kann einen Befehl im Hintergrund starten, seinen Platz freigeben, darauf warten und weitermachen, wenn der Befehl endet. Aus: Er wartet im Vordergrund, oder seine Hintergrundbefehle enden mit seinem Lauf.",
     "drift.settings.shellHandoff.limitTitle": "In den Hintergrund verschieben nach",
     "drift.settings.shellHandoff.limitDescription":
         "Wie lange ein Shell-Befehl im Vordergrund läuft, bevor er in den Hintergrund wechselt. Gilt für neue Aufrufe.",

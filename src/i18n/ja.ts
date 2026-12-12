@@ -720,6 +720,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "長いコマンドをバックグラウンドへ移す",
     "drift.settings.shellHandoff.description":
         "制限時間に達してもまだ実行中のコマンドは、停止されずにバックグラウンドで続行します。",
+    "drift.settings.subagentWake.title": "サブエージェントがコマンドを待つ",
+    "drift.settings.subagentWake.description":
+        "サブエージェントはバックグラウンドでコマンドを開始し、枠を空けて待ち、コマンドが終わると作業を続けられます。オフにすると、フォアグラウンドで待つか、バックグラウンドのコマンドは実行の終了とともに終わります。",
     "drift.settings.shellHandoff.limitTitle": "バックグラウンドへ移すまでの時間",
     "drift.settings.shellHandoff.limitDescription":
         "コマンドがバックグラウンドへ移るまでフォアグラウンドで実行される時間。新しい呼び出しに適用されます。",

@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use super::turn::{Admission, Prompt, TurnError};
 use super::types::{Part, Visibility};
 use crate::Engine;
-use crate::background::{Exit, HANDOFF_KEY, Handle, PROCESSES_KEY, Start, Watcher, Watching};
+use crate::background::{Exit, HANDOFF_KEY, Handle, PROCESSES_KEY, Start, WAKE_KEY, Watcher, Watching};
 use crate::event::Event;
 use crate::store::RunningProcess;
 
@@ -31,6 +31,12 @@ impl Engine {
     /// Only while background processes are on, since the model could not see it otherwise.
     pub fn shell_handoff(&self) -> bool {
         self.background_processes() && self.store.setting(HANDOFF_KEY).ok().flatten().unwrap_or(true)
+    }
+
+    /// Whether a subagent may wait on its background command with `wake`, giving up its slot until the command ends.
+    /// Only while background processes are on.
+    pub fn subagent_wake(&self) -> bool {
+        self.background_processes() && self.store.setting(WAKE_KEY).ok().flatten().unwrap_or(true)
     }
 
     /// Whether a background subagent or process the session started is still running and its end will wake the session.

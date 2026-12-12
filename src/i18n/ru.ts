@@ -724,6 +724,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Переводить долгие команды в фон",
     "drift.settings.shellHandoff.description":
         "Команда, которая всё ещё работает по истечении лимита, продолжает работу в фоне, а не останавливается.",
+    "drift.settings.subagentWake.title": "Субагенты ждут свои команды",
+    "drift.settings.subagentWake.description":
+        "Субагент может запустить команду в фоне, освободить своё место и ждать её, а затем продолжить, когда команда завершится. Если выключено, он ждёт на переднем плане или его фоновые команды завершаются вместе с его работой.",
     "drift.settings.shellHandoff.limitTitle": "Переводить в фон через",
     "drift.settings.shellHandoff.limitDescription":
         "Сколько команда работает на переднем плане, прежде чем уйти в фон. Применяется к новым вызовам.",

@@ -2307,6 +2307,11 @@ export interface components {
              */
             shellHandoff?: boolean | null;
             /**
+             * @description A subagent may wait on its background command with `wake`, giving up its slot until the command ends; only
+             *     while background processes are on. Left out of a PUT, it stays as it is.
+             */
+            subagentWake?: boolean | null;
+            /**
              * @description How many subagents with each tag `task` gives run at once, 1 to 64 by tag, such as `gpu`; past it, more wait
              *     for one to finish. A PUT replaces the whole map.
              */
@@ -2341,6 +2346,7 @@ export interface components {
             resumeTurns?: boolean | null;
             retryRefusals?: boolean | null;
             shellHandoff?: boolean | null;
+            subagentWake?: boolean | null;
             taskTagLimits?: {
                 [key: string]: number;
             } | null;

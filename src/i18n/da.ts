@@ -719,6 +719,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Flyt lange kommandoer til baggrunden",
     "drift.settings.shellHandoff.description":
         "En kommando, der stadig kører ved tidsgrænsen, fortsætter i baggrunden i stedet for at blive stoppet.",
+    "drift.settings.subagentWake.title": "Underagenter venter på deres kommandoer",
+    "drift.settings.subagentWake.description":
+        "En underagent kan starte en kommando i baggrunden, opgive sin plads og vente på den og så fortsætte, når kommandoen slutter. Slået fra venter den i forgrunden, eller dens baggrundskommandoer slutter sammen med dens kørsel.",
     "drift.settings.shellHandoff.limitTitle": "Flyt til baggrunden efter",
     "drift.settings.shellHandoff.limitDescription":
         "Hvor længe en kommando kører i forgrunden, før den flyttes til baggrunden. Gælder nye kald.",

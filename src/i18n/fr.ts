@@ -733,6 +733,9 @@ export const drift = {
     "drift.settings.shellHandoff.title": "Passer les commandes longues en arrière-plan",
     "drift.settings.shellHandoff.description":
         "Une commande encore en cours à la limite de temps continue en arrière-plan au lieu d'être arrêtée.",
+    "drift.settings.subagentWake.title": "Les sous-agents attendent leurs commandes",
+    "drift.settings.subagentWake.description":
+        "Un sous-agent peut lancer une commande en arrière-plan, libérer sa place et l'attendre, puis reprendre quand la commande se termine. Désactivé, il attend au premier plan ou ses commandes en arrière-plan se terminent avec son exécution.",
     "drift.settings.shellHandoff.limitTitle": "Passer en arrière-plan après",
     "drift.settings.shellHandoff.limitDescription":
         "Durée d'exécution d'une commande au premier plan avant son passage en arrière-plan. S'applique aux nouveaux appels.",
