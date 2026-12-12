@@ -12,7 +12,8 @@ const chains: Step[][] = [
     [
         { name: "engine client", cmd: ["bun", "scripts/gen-engine-client.ts", "--check"] },
         { name: "clippy", cmd: ["cargo", "clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"] },
-        { name: "cargo test", cmd: ["cargo", "test", "-q", "--workspace"] },
+        // Past 8 threads the engine's tests fight over the OS (process launches, files) and finish later: 105 s on 32, 54 s on 8.
+        { name: "cargo test", cmd: ["cargo", "test", "-q", "--workspace", "--", "--test-threads=8"] },
     ],
     [
         { name: "format", cmd: ["bun", "run", "format:check"] },
