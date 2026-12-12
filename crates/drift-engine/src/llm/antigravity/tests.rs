@@ -954,3 +954,93 @@ fn small_bodies_keep_their_field_order_with_antigravity_s_spacing() {
         r#"{"project":"aicode-consumers", "metadata":{"updateChannel":"stable"}}"#
     );
 }
+
+#[test]
+fn steps_and_runs_are_numbered_as_antigravity_numbered_a_captured_conversation() {
+    let call = |id: &str| Block::ToolUse {
+        id: id.into(),
+        name: "read".into(),
+        input: json!({}),
+    };
+    let result = |id: &str| Block::ToolResult {
+        call_id: id.into(),
+        content: "x".into(),
+        is_error: false,
+    };
+    let turn = |role, blocks| ChatMessage { role, blocks };
+    let conversation = vec![
+        turn(Role::User, vec![Block::Text("read both".into())]),
+        turn(Role::Assistant, vec![call("a"), call("b")]),
+        turn(Role::User, vec![result("a"), result("b")]),
+        turn(Role::Assistant, vec![call("c")]),
+        turn(Role::User, vec![result("c")]),
+        turn(Role::Assistant, vec![Block::Text("done".into())]),
+        turn(Role::User, vec![Block::Text("one more".into())]),
+        turn(Role::Assistant, vec![call("d")]),
+        turn(Role::User, vec![result("d")]),
+    ];
+    let at = |messages: usize| {
+        let request = Request {
+            messages: conversation[..messages].to_vec(),
+            connection: Some("ses_a".into()),
+            ..tool_request("antigravity-gemini-3-pro")
+        };
+        let sent = envelope(&request, "p", 0);
+        let labels = sent["request"]["labels"].clone();
+        let id = sent["requestId"]
+            .as_str()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .to_string();
+        (labels, id)
+    };
+
+    // As captured from Antigravity 2.40: (messages sent, last_step_index, request id's end, request_id's count).
+    for (messages, step, id, asked) in [
+        (1, "0", "1", 0),
+        (3, "3", "4", 1),
+        (5, "5", "6", 2),
+        (7, "7", "8", 3),
+        (9, "9", "10", 4),
+    ] {
+        let (labels, sent_id) = at(messages);
+        assert_eq!(labels["last_step_index"], step, "after {messages} messages");
+        assert_eq!(sent_id, id, "after {messages} messages");
+        assert!(labels["request_id"].as_str().unwrap().ends_with(&format!("-{asked}")));
+    }
+    assert!(
+        at(5).0.get("last_execution_id").is_none(),
+        "the first prompt's run names none"
+    );
+    assert_eq!(
+        at(7).0["last_execution_id"],
+        at(9).0["last_execution_id"],
+        "one run, one id"
+    );
+    assert!(at(7).0["last_execution_id"].as_str().is_some_and(|id| id.len() == 36));
+}
+
+#[test]
+fn a_prompt_s_send_time_follows_its_request_as_antigravity_writes_it() {
+    let stamp = super::sent_at(1_797_081_811_000);
+    assert!(
+        stamp.starts_with("<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-12T"),
+        "{stamp}"
+    );
+    assert!(stamp.ends_with(".\n</ADDITIONAL_METADATA>"), "{stamp}");
+    let request = Request {
+        messages: vec![ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::Text("read it".into()), Block::Text(stamp.clone())],
+        }],
+        ..tool_request("antigravity-gemini-3-pro")
+    };
+
+    let sent = envelope(&request, "p", 0);
+    assert_eq!(
+        sent["request"]["contents"][0]["parts"],
+        json!([{ "text": format!("<USER_REQUEST>\nread it\n</USER_REQUEST>\n{stamp}") }])
+    );
+}

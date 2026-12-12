@@ -62,7 +62,7 @@ similar = "2"
 tokio = { workspace = true, features = ["process", "fs"] }
 tokio-util = "0.7"
 # Claude's usage endpoint names its resets in RFC 3339; already in the tree through the shell.
-time = { version = "0.3", features = ["parsing"] }
+time = { version = "0.3", features = ["parsing", "formatting", "local-offset"] }
 # Responses WebSocket framing; the shared reqwest client performs its authenticated TLS upgrade.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tower-http = { version = "0.6", features = ["cors"] }

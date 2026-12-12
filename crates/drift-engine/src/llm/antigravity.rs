@@ -25,8 +25,8 @@ mod wire;
 mod tests;
 
 pub(crate) use models::Inventory;
-pub(crate) use wire::PREFIX;
 pub use wire::stream;
+pub(crate) use wire::{PREFIX, sent_at};
 
 const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 const CLIENT_SECRET: &str = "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";

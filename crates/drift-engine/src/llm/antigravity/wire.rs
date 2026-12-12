@@ -128,10 +128,10 @@ pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
         inner.as_object_mut().unwrap().remove("generationConfig");
     }
     inner["sessionId"] = json!(ids.session);
-    let steps = model_turns(&inner["contents"]);
     let request_id = if agent {
-        inner["labels"] = labels(&inner["contents"], &ids, known.as_ref(), steps);
-        format!("agent/{}/{now_ms}/{}/{}", ids.root, ids.trajectory, 2 * steps + 1)
+        let last_step = last_step(&inner["contents"]);
+        inner["labels"] = labels(&inner["contents"], &ids, known.as_ref(), last_step);
+        format!("agent/{}/{now_ms}/{}/{}", ids.root, ids.trajectory, last_step + 1)
     } else {
         format!("checkpoint/{}", uuid(&random(16)))
     };
@@ -163,16 +163,38 @@ fn has(content: &Value, field: &str) -> bool {
         .is_some_and(|parts| parts.iter().any(|part| part.get(field).is_some()))
 }
 
-/// The turn's text as one `<USER_REQUEST>` part where its first text part was; images and files stay as they are.
+/// What a prompt says after its request: the local time it was sent, as Antigravity adds to every prompt.
+pub(crate) fn sent_at(ms: i64) -> String {
+    let utc = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
+        .replace_nanosecond(0)
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    // Some platforms cannot read the local offset from a threaded program; those say UTC.
+    let local = time::UtcOffset::local_offset_at(utc).map_or(utc, |offset| utc.to_offset(offset));
+    let written = local
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+
+    format!("{METADATA}\nThe current local time is: {written}.\n</ADDITIONAL_METADATA>")
+}
+
+const METADATA: &str = "<ADDITIONAL_METADATA>";
+
+/// The turn's text as one `<USER_REQUEST>` part where its first text part was, then the time it was sent; images and
+/// files stay as they are.
 fn enclose(content: &mut Value) {
     let Some(parts) = content["parts"].as_array_mut() else {
         return;
     };
-    let texts: Vec<&str> = parts.iter().filter_map(|part| part["text"].as_str()).collect();
+    let all: Vec<&str> = parts.iter().filter_map(|part| part["text"].as_str()).collect();
+    let (stamps, texts): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|text| text.starts_with(METADATA));
     if texts.is_empty() {
         return;
     }
-    let text = format!("<USER_REQUEST>\n{}\n</USER_REQUEST>", texts.join("\n\n"));
+    let mut text = format!("<USER_REQUEST>\n{}\n</USER_REQUEST>", texts.join("\n\n"));
+    if let Some(stamp) = stamps.last() {
+        text = format!("{text}\n{stamp}");
+    }
     let first = parts.iter().position(|part| part.get("text").is_some()).unwrap_or(0);
     let mut kept: Vec<Value> = Vec::with_capacity(parts.len());
     for (index, part) in parts.drain(..).enumerate() {
@@ -299,11 +321,12 @@ impl Ids {
     }
 }
 
-fn labels(contents: &Value, ids: &Ids, known: Option<&Backend>, steps: usize) -> Value {
+fn labels(contents: &Value, ids: &Ids, known: Option<&Backend>, last_step: usize) -> Value {
+    let asked = model_turns(contents);
     let mut labels = json!({
         "cascade_id": ids.cascade,
-        "last_step_index": (2 * steps).to_string(),
-        "request_id": format!("{}-{steps}", ids.trajectory),
+        "last_step_index": last_step.to_string(),
+        "request_id": format!("{}-{asked}", ids.trajectory),
         "root_cascade_id": ids.root,
         "trajectory_id": ids.trajectory,
         "trajectory_source": SOURCE,
@@ -314,24 +337,50 @@ fn labels(contents: &Value, ids: &Ids, known: Option<&Backend>, steps: usize) ->
     if let Some(name) = known.map(|known| &known.model_enum).filter(|name| !name.is_empty()) {
         labels["model_enum"] = json!(name);
     }
-    if let Some(call) = last_result(contents) {
-        labels["last_execution_id"] = json!(uuid(&sha256(format!("execution:{call}").as_bytes())));
+    // From a conversation's second prompt on it names the run the previous prompt started, the same for every step.
+    let prompts = contents
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|content| is_prompt(content))
+        .count();
+    if prompts > 1 {
+        let previous = format!("execution:{}:{}", ids.trajectory, prompts - 1);
+        labels["last_execution_id"] = json!(uuid(&sha256(previous.as_bytes())));
     }
 
     labels
 }
 
-/// The call id of the newest tool result, once a tool has run.
-fn last_result(contents: &Value) -> Option<String> {
-    let parts = contents
-        .as_array()?
-        .iter()
-        .rev()
-        .flat_map(|content| content["parts"].as_array());
-    parts
+/// The index of the newest step, counted as Antigravity counts them: one for each prompt, each reply and each
+/// tool call the replies made.
+fn last_step(contents: &Value) -> usize {
+    let steps: usize = contents
+        .as_array()
+        .into_iter()
         .flatten()
-        .find_map(|part| part["functionResponse"]["id"].as_str())
-        .map(str::to_string)
+        .map(|content| {
+            let calls = count(content, "functionCall");
+            match (is_prompt(content), has(content, "functionResponse")) {
+                (true, _) => 1,
+                (false, true) => 0,
+                (false, false) => 1 + calls,
+            }
+        })
+        .sum();
+
+    steps.saturating_sub(1)
+}
+
+/// Something the user sent, not a tool's result.
+fn is_prompt(content: &Value) -> bool {
+    content["role"] == "user" && !has(content, "functionResponse")
+}
+
+fn count(content: &Value, field: &str) -> usize {
+    content["parts"]
+        .as_array()
+        .map_or(0, |parts| parts.iter().filter(|part| part.get(field).is_some()).count())
 }
 
 /// A version 4 UUID from 16 or more bytes.

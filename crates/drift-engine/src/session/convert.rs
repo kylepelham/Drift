@@ -7,6 +7,11 @@ use crate::session::types::{MessageStatus, MessageWithParts, ModelRef, Part, Rol
 /// The model a request's history is for: reasoning signatures validate only with the model and account that made them.
 pub(crate) trait Target {
     fn wrote(&self, model: &ModelRef, account: Option<&str>) -> bool;
+
+    /// Each prompt carries the time it was sent, as Antigravity's do.
+    fn timed_prompts(&self) -> bool {
+        false
+    }
 }
 
 /// This entry or any that runs the same model, a mode and its base (`Catalog::same_model`), sent by the same account.
@@ -30,6 +35,10 @@ impl Target for OnCatalog<'_> {
 
         self.catalog.same_model(self.model, model) && signer(model, account) == signer(self.model, self.account)
     }
+
+    fn timed_prompts(&self) -> bool {
+        self.model.provider == "google" && self.model.model.starts_with(crate::llm::antigravity::PREFIX)
+    }
 }
 
 /// Only what the provider actually finished is replayed; failed and still-streaming attempts are audit history.
@@ -47,7 +56,14 @@ pub(crate) fn append<'a>(
 
     for message in transcript.into_iter().filter(|message| replayable(message)) {
         match message.info.role {
-            Role::User => push(out, LlmRole::User, user_blocks(message)),
+            Role::User => {
+                let mut blocks = user_blocks(message);
+                let typed = message.parts.iter().any(|row| matches!(row.part, Part::Text { .. }));
+                if typed && target.timed_prompts() {
+                    blocks.push(Block::Text(crate::llm::antigravity::sent_at(message.info.created_at)));
+                }
+                push(out, LlmRole::User, blocks);
+            }
             Role::Assistant => {
                 let account = message.info.account.as_deref();
                 let same_model = message

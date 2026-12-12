@@ -2254,17 +2254,22 @@ code until he picks.
       bodies keep Antigravity's field order and `, ` spacing (`{"project":"...", "metadata":{...}}`).
     - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
       int64 schema bounds as strings, `, ` between items.
-    - An agent step (a request with tools): `{project, requestId: "agent/{root}/{ms}/{trajectory}/{2n+1}",
-      request, model, userAgent: "antigravity", requestType: "agent"}`, where n is the model's turns
-      so far. The request carries `sessionId` (a signed 64-bit number from the conversation tree),
+    - An agent step (a request with tools): `{project, requestId: "agent/{root}/{ms}/{trajectory}/{s+1}",
+      request, model, userAgent: "antigravity", requestType: "agent"}`, where s is the newest step's
+      index: every prompt, every reply and every tool call a reply made is one step (checked against
+      a captured Antigravity 2.40 conversation with parallel calls and a second prompt). The request carries `sessionId` (a signed 64-bit number from the conversation tree),
       `labels` (cascade from the session, root cascade from the tree, trajectory, `last_step_index`
-      2n, `request_id` trajectory-n, `model_enum`, `last_execution_id` once a tool ran, and the
-      constant source and `used_*` flags), and `generationConfig` with only the model's
+      s, `request_id` trajectory-n for the n replies so far, `model_enum`, `last_execution_id` from
+      the second prompt on, one id for the run the previous prompt started, and the constant source
+      and `used_*` flags), and `generationConfig` with only the model's
       `maxOutputTokens` and `thinkingConfig` (the listed level: 1 to 3 as `LOW`, `MEDIUM`, `HIGH`,
       any other, such as xhigh's 100, as its number). No sampling parameters. The system
       instruction opens with Antigravity's `<identity>` block; user turns are enclosed in
-      `<USER_REQUEST>` tags (Antigravity's per-turn local time is left out, as it would break the
-      prompt cache); tool results go back with role `model`.
+      `<USER_REQUEST>` tags, followed by `<ADDITIONAL_METADATA>` with the local time the prompt was
+      sent (`convert::Target::timed_prompts`: only prompts with typed text, and from the message's
+      own time, so a prompt reads the same in every request and the cache holds; a platform that
+      cannot read the local offset from a threaded program writes UTC); tool results go back with
+      role `model`.
     - A request without tools, such as a title, goes as Antigravity's `checkpoint` requests do:
       `requestId: "checkpoint/{uuid}"`, its own system prompt, no labels or output limit, and
       thinking at `LOW` with thoughts included unless a level was asked for. (Antigravity 2.40 sends
@@ -2277,7 +2282,7 @@ code until he picks.
       Events arrive wrapped in `response`.
     - Not copied: Antigravity's other calls around a turn (`writeTrajectoryAcls`,
       `fetchAdminControls`, `cascadeNuxes`, `tokeninfo`, the AICode `fetchConfig` and the like), the
-      `<ADDITIONAL_METADATA>` local time and `<USER_SETTINGS_CHANGE>` notes in its user turns, its
+      `<USER_SETTINGS_CHANGE>` note a prompt carries when the model was picked or changed, its
       title request on every new conversation, and its agent prompt and tools, which Drift's own
       replace.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.

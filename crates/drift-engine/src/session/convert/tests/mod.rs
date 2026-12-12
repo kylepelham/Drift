@@ -72,3 +72,38 @@ fn call(status: ToolStatus, output: Option<&str>) -> Part {
         finished_at: None,
     }
 }
+
+#[test]
+fn an_antigravity_model_gets_each_typed_prompt_s_send_time_and_others_do_not() {
+    let catalog = crate::llm::catalog::Catalog::bundled();
+    let antigravity = ModelRef {
+        provider: "google".into(),
+        model: "antigravity-gemini-4-neon".into(),
+    };
+    let gemini = ModelRef {
+        provider: "google".into(),
+        model: "gemini-3-pro".into(),
+    };
+    let on = |model: &'static str| OnCatalog {
+        model: if model == "gemini-3-pro" { &gemini } else { &antigravity },
+        catalog: &catalog,
+        account: None,
+    };
+    let typed = message(Role::User, vec![Part::Text { text: "hi".into() }]);
+    let nudged = message(Role::User, vec![Part::Nudge { text: "go on".into() }]);
+    let texts = |sent: Vec<ChatMessage>| -> Vec<String> {
+        sent.into_iter()
+            .flat_map(|message| message.blocks)
+            .filter_map(|block| match block {
+                Block::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let stamped = texts(messages(std::slice::from_ref(&typed), &on("antigravity-gemini-4-neon")));
+    assert_eq!(stamped[0], "hi");
+    assert_eq!(stamped[1], crate::llm::antigravity::sent_at(0));
+    assert_eq!(texts(messages(&[nudged], &on("antigravity-gemini-4-neon"))), ["go on"]);
+    assert_eq!(texts(messages(&[typed], &on("gemini-3-pro"))), ["hi"]);
+}
