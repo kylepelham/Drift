@@ -121,9 +121,10 @@ impl LineReader {
 
 /// Events from a byte stream. Nothing at all for `idle` (not even a comment or ping) means the
 /// connection has stalled: the stream ends with an error rather than waiting forever.
-pub(crate) fn events<S>(bytes: S, idle: Duration) -> impl Stream<Item = Result<SseEvent, StreamError>>
+pub(crate) fn events<S, E>(bytes: S, idle: Duration) -> impl Stream<Item = Result<SseEvent, StreamError>>
 where
-    S: Stream<Item = Result<Bytes, reqwest::Error>> + Send + 'static,
+    S: Stream<Item = Result<Bytes, E>> + Send + 'static,
+    StreamError: From<E>,
 {
     let mut parser = Parser::default();
 
@@ -145,9 +146,10 @@ where
 }
 
 /// The non-empty lines of a byte stream (newline-delimited JSON), with the same stall limit as [`events`].
-pub(crate) fn lines<S>(bytes: S, idle: Duration) -> impl Stream<Item = Result<String, StreamError>>
+pub(crate) fn lines<S, E>(bytes: S, idle: Duration) -> impl Stream<Item = Result<String, StreamError>>
 where
-    S: Stream<Item = Result<Bytes, reqwest::Error>> + Send + 'static,
+    S: Stream<Item = Result<Bytes, E>> + Send + 'static,
+    StreamError: From<E>,
 {
     let mut reader = LineReader::default();
 
@@ -185,15 +187,16 @@ pub(super) fn until_error<T, E>(stream: impl Stream<Item = Result<T, E>>) -> imp
 }
 
 /// A response body that ends with an error once nothing arrives for `idle`.
-pub(crate) fn watched<S>(bytes: S, idle: Duration) -> impl Stream<Item = Result<Bytes, StreamError>>
+pub(crate) fn watched<S, E>(bytes: S, idle: Duration) -> impl Stream<Item = Result<Bytes, StreamError>>
 where
-    S: Stream<Item = Result<Bytes, reqwest::Error>> + Send + 'static,
+    S: Stream<Item = Result<Bytes, E>> + Send + 'static,
+    StreamError: From<E>,
 {
     futures_util::stream::unfold(Some(Box::pin(bytes)), move |state| async move {
         let mut bytes = state?;
         match tokio::time::timeout(idle, bytes.next()).await {
             Ok(Some(Ok(chunk))) => Some((Ok(chunk), Some(bytes))),
-            Ok(Some(Err(error))) => Some((Err(StreamError::Transport(error)), None)),
+            Ok(Some(Err(error))) => Some((Err(StreamError::from(error)), None)),
             Ok(None) => None,
             Err(_) => Some((
                 Err(StreamError::Stalled {
@@ -209,7 +212,9 @@ where
 pub(crate) enum StreamError {
     /// reqwest calls every failed body read a decode error; the innermost cause says what happened.
     #[error("connection lost while reading the response: {}", innermost(.0))]
-    Transport(reqwest::Error),
+    Transport(#[from] reqwest::Error),
+    #[error("connection lost while reading the response: {0}")]
+    Read(#[from] std::io::Error),
     #[error("the stream stalled: nothing for {seconds} s")]
     Stalled { seconds: u64 },
     #[error("the stream sent over {} MB without ending a line", MAX_HELD / 1024 / 1024)]

@@ -156,7 +156,7 @@ async fn signing_in_finds_the_email_and_sets_up_a_project_for_the_default_tier()
     ])
     .await;
 
-    let (credential, profile) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", &pending())
+    let (credential, profile) = exchange_at(&go_http::Client::default(), &endpoints(&base), "code", &pending())
         .await
         .unwrap();
 
@@ -226,7 +226,7 @@ async fn a_project_the_account_already_has_is_used_without_onboarding() {
     ])
     .await;
 
-    let (credential, _) = exchange_at(&reqwest::Client::new(), &endpoints(&base), "code", &pending())
+    let (credential, _) = exchange_at(&go_http::Client::default(), &endpoints(&base), "code", &pending())
         .await
         .unwrap();
 
@@ -244,7 +244,7 @@ async fn a_project_the_account_already_has_is_used_without_onboarding() {
 async fn a_refresh_keeps_the_project_and_the_refresh_token_google_did_not_replace() {
     let (_fake, base) = fake(vec![("/token", 200, json!({ "access_token": "a2" }).to_string())]).await;
 
-    let fresh = refresh_at(&reqwest::Client::new(), &endpoints(&base), "r1", Some("proj-1"))
+    let fresh = refresh_at(&go_http::Client::default(), &endpoints(&base), "r1", Some("proj-1"))
         .await
         .unwrap();
 
@@ -515,7 +515,7 @@ async fn the_model_list_names_each_level_s_enum_thinking_and_output_limit() {
     let inventory = Inventory::new(&dir);
     assert!(
         inventory
-            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("p")), true)
+            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("p")), true)
             .await
     );
     std::fs::remove_dir_all(&dir).unwrap();
@@ -590,7 +590,7 @@ async fn a_stream_is_read_from_inside_its_response_wrapper() {
     let (fake, base) = fake(vec![("/v1internal:streamGenerateContent", 200, sse)]).await;
 
     let chunks: Vec<Chunk> = stream_at(
-        &reqwest::Client::new(),
+        &go_http::Client::default(),
         &base,
         &tool_request("antigravity-gemini-3-flash"),
         &signed_in(Some("proj-1")),
@@ -746,7 +746,7 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
 
     assert!(
         inventory
-            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("proj-1")), false)
+            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("proj-1")), false)
             .await
     );
     let asked: Value = serde_json::from_str(&fake.seen("/v1internal:fetchAvailableModels").body).unwrap();
@@ -769,7 +769,7 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     );
     assert!(
         !inventory
-            .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("proj-1")), false)
+            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("proj-1")), false)
             .await,
         "a fresh list is not fetched again"
     );
@@ -822,14 +822,14 @@ async fn a_consumer_plan_names_its_track_when_it_asks_about_quota() {
     let (fake, base) = fake(vec![("/v1internal:retrieveUserQuotaSummary", 200, "{}".into())]).await;
 
     ask(
-        &reqwest::Client::new(),
+        &go_http::Client::default(),
         &base,
         "retrieveUserQuotaSummary",
         &signed_in(Some("aicode-consumers")),
     )
     .await;
     ask(
-        &reqwest::Client::new(),
+        &go_http::Client::default(),
         &base,
         "fetchAvailableModels",
         &signed_in(Some("aicode-consumers")),
@@ -839,4 +839,118 @@ async fn a_consumer_plan_names_its_track_when_it_asks_about_quota() {
     let seen = fake.seen.lock().unwrap();
     assert_eq!(seen[0].headers["x-aicode-account-track"], "consumer");
     assert!(seen[1].headers.get("x-aicode-account-track").is_none());
+}
+
+/// The head of each request a raw listener reads, answered with `status` and a small JSON body.
+async fn raw_heads(status: u16) -> (Arc<Mutex<Vec<String>>>, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let heads = Arc::new(Mutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .await
+        .unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen = heads.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 65536];
+            let read = socket.read(&mut buf).await.unwrap();
+            let raw = String::from_utf8_lossy(&buf[..read]).into_owned();
+            seen.lock()
+                .unwrap()
+                .push(raw.split("\r\n\r\n").next().unwrap().to_string());
+            let answer = format!("HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+            let _ = socket.write_all(answer.as_bytes()).await;
+        }
+    });
+
+    (heads, url)
+}
+
+fn names(head: &str) -> Vec<&str> {
+    head.lines()
+        .skip(1)
+        .map(|line| line.split(':').next().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn requests_carry_go_s_headers_in_go_s_order_and_nothing_else() {
+    let (heads, base) = raw_heads(500).await;
+    let client = go_http::Client::default();
+
+    let _ = stream_at(
+        &client,
+        &base,
+        &tool_request("m"),
+        &signed_in(Some("p")),
+        &Default::default(),
+    )
+    .await;
+    let _ = refresh_at(&client, &endpoints(&base), "r", Some("p")).await;
+    email(&client, &format!("{base}/userinfo"), "a").await;
+    ask(
+        &client,
+        &base,
+        "retrieveUserQuotaSummary",
+        &signed_in(Some("aicode-consumers")),
+    )
+    .await;
+
+    let heads = heads.lock().unwrap();
+    assert!(
+        heads[0].starts_with("POST /v1internal:streamGenerateContent?alt=sse HTTP/1.1\r\n"),
+        "{}",
+        heads[0]
+    );
+    let chat = [
+        "Host",
+        "User-Agent",
+        "Content-Length",
+        "Authorization",
+        "Content-Type",
+        "Accept-Encoding",
+    ];
+    assert_eq!(names(&heads[0]), chat);
+    assert!(heads[0].contains("\r\nAccept-Encoding: gzip"));
+    assert_eq!(
+        names(&heads[1]),
+        [
+            "Host",
+            "User-Agent",
+            "Content-Length",
+            "Content-Type",
+            "Accept-Encoding"
+        ]
+    );
+    assert!(heads[1].contains("\r\nUser-Agent: Go-http-client/1.1"));
+    assert_eq!(
+        names(&heads[2]),
+        ["Host", "User-Agent", "Authorization", "Accept-Encoding"]
+    );
+    let quota = [
+        "Host",
+        "User-Agent",
+        "Content-Length",
+        "Authorization",
+        "Content-Type",
+        "X-Aicode-Account-Track",
+        "Accept-Encoding",
+    ];
+    assert_eq!(names(&heads[3]), quota);
+}
+
+#[test]
+fn small_bodies_keep_their_field_order_with_antigravity_s_spacing() {
+    let body = proto::fields_in_order(&[
+        ("project", json!("aicode-consumers")),
+        ("metadata", json!({ "updateChannel": "stable" })),
+    ]);
+
+    assert_eq!(
+        String::from_utf8(body).unwrap(),
+        r#"{"project":"aicode-consumers", "metadata":{"updateChannel":"stable"}}"#
+    );
 }

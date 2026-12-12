@@ -86,7 +86,7 @@ async fn stream_body(
 }
 
 /// Reads the events of a request that already carries its body and headers.
-pub(super) async fn stream_sent(
+async fn stream_sent(
     http: reqwest::RequestBuilder,
     timeouts: &super::http::Timeouts,
     refused: fn(u16, &str) -> Error,
@@ -100,9 +100,19 @@ pub(super) async fn stream_sent(
         return Err(refused(status.as_u16(), &text).with_headers(&headers));
     }
 
+    Ok(stream_events(response.bytes_stream(), timeouts))
+}
+
+/// The chunks of an answer's event stream, however its bytes were read.
+pub(super) fn stream_events<S, E>(bytes: S, timeouts: &super::http::Timeouts) -> ChunkStream
+where
+    S: futures_util::Stream<Item = Result<bytes::Bytes, E>> + Send + 'static,
+    E: 'static,
+    sse::StreamError: From<E>,
+{
     let mut state = StreamState::default();
-    let events = sse::events(response.bytes_stream(), timeouts.idle);
-    Ok(Box::pin(events.flat_map(move |event| {
+    let events = sse::events(bytes, timeouts.idle);
+    Box::pin(events.flat_map(move |event| {
         let items: Vec<Result<Chunk, Error>> = match event {
             Err(error) => vec![Err(Error::Transport(error.to_string()))],
             Ok(event) => match state.chunks(&event.data) {
@@ -111,7 +121,7 @@ pub(super) async fn stream_sent(
             },
         };
         futures_util::stream::iter(items)
-    })))
+    }))
 }
 
 fn body(request: &Request) -> Value {

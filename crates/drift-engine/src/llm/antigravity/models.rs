@@ -105,7 +105,7 @@ impl Inventory {
 
     pub(super) async fn refresh_at(
         &self,
-        client: &reqwest::Client,
+        client: &super::go_http::Client,
         base: &str,
         credential: &Credential,
         force: bool,

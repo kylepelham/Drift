@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use super::models::{Backend, backend};
 use crate::llm::anthropic::oauth::sha256;
 use crate::llm::catalog::Reasoning;
-use crate::llm::gemini::{self, body_for, major_version, stream_sent};
+use crate::llm::gemini::{self, body_for, major_version};
 use crate::llm::limits::LIMIT_REACHED;
 use crate::llm::openai::oauth::random;
 use crate::llm::{ChunkStream, Credential, Error, Request};
@@ -47,6 +47,10 @@ const KEPT: [&str; 19] = [
 /// The formats it takes.
 const FORMATS: [&str; 6] = ["date-time", "enum", "int32", "int64", "float", "double"];
 
+/// How much of a refusal's body is read, and how long that may take.
+const MAX_ERROR_BODY: usize = 64 * 1024;
+const ERROR_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub async fn stream(
     request: &Request,
     credential: &Credential,
@@ -56,7 +60,7 @@ pub async fn stream(
 }
 
 pub(super) async fn stream_at(
-    client: &reqwest::Client,
+    client: &super::go_http::Client,
     base: &str,
     request: &Request,
     credential: &Credential,
@@ -67,14 +71,34 @@ pub(super) async fn stream_at(
     };
     let project = account.as_deref().unwrap_or(super::FALLBACK_PROJECT);
     let body = envelope(request, project, crate::id::now_ms());
-    let http = client
-        .post(format!("{base}/v1internal:streamGenerateContent?alt=sse"))
-        .header("user-agent", super::user_agent().await)
-        .bearer_auth(access)
-        .header("content-type", "application/json")
-        .body(super::proto::to_vec(&body));
+    let url = format!("{base}/v1internal:streamGenerateContent?alt=sse");
+    let agent = super::user_agent().await;
+    let sent = client.send(super::go_http::Outgoing {
+        method: http::Method::POST,
+        url: &url,
+        agent: &agent,
+        headers: vec![
+            ("Authorization", format!("Bearer {access}")),
+            ("Content-Type", "application/json".into()),
+        ],
+        body: Some(super::proto::to_vec(&body)),
+    });
+    let response = tokio::time::timeout(timeouts.headers, sent)
+        .await
+        .map_err(|_| Error::Transport(format!("no response within {} s", timeouts.headers.as_secs())))??;
+    if !response.status.is_success() {
+        let (status, headers) = (response.status.as_u16(), response.headers.clone());
+        let wait = timeouts.idle.min(ERROR_WAIT);
+        let body = tokio::time::timeout(wait, response.bytes(MAX_ERROR_BODY))
+            .await
+            .ok()
+            .flatten();
+        let text = String::from_utf8_lossy(&body.unwrap_or_default()).into_owned();
 
-    stream_sent(http, timeouts, refused).await
+        return Err(refused(status, &text).with_headers(&headers));
+    }
+
+    Ok(gemini::stream_events(response.body, timeouts))
 }
 
 /// The backend's own id for a request: the catalog model with the chosen thinking level as its suffix.

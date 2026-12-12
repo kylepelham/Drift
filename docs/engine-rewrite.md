@@ -2238,14 +2238,20 @@ code until he picks.
   - Wire (`antigravity/wire.rs`, `antigravity/proto.rs`), matched to Antigravity 2.38's own
     requests as captured through a logging proxy (its language server takes `HTTPS_PROXY` and an
     `AGY_CA_CERT` file, so no system certificate is needed):
-    - HTTP/1.1 only, header names in Go's case, `Accept-Encoding: gzip` (Google gzips every answer
-      but the event stream), `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
+    - Every request goes out on `antigravity/go_http.rs`, not reqwest, which always adds `Accept: */*`
+      and orders headers its own way. It writes HTTP/1.1 as Go's net/http does: `Host`, `User-Agent`,
+      `Content-Length`, the other headers sorted by name, then `Accept-Encoding: gzip`, names in Go's
+      case and nothing else (as captured from Antigravity 2.40). TLS offers only `http/1.1` and checks
+      certificates with the system's store; connections are kept per host and reused once a body
+      ends; `HTTPS_PROXY` is honoured with CONNECT, as Go's transport does. Google gzips every answer
+      but the event stream, and gzipped bodies are decoded as they arrive. `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
       arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
       (`antigravity/install.rs`: the release from `resources/app.asar`'s `package.json`, the build
       from the language server's `changelist {build} with baseline`, read once per run off the async
       workers) when its build is newer than the pinned 2.40.0 and 1042482837, else the pinned pair.
-      The same release goes in `onboardUser`'s metadata. Token and profile requests say `Go-http-client/1.1`, forms sorted by key; profile
-      is `oauth2/v2/userinfo`. reqwest still adds `Accept: */*`, which Antigravity does not send.
+      The same release goes in `onboardUser`'s metadata. Token and profile requests say
+      `Go-http-client/1.1`, forms sorted by key; profile is `oauth2/v2/userinfo`. Small Cloud Code
+      bodies keep Antigravity's field order and `, ` spacing (`{"project":"...", "metadata":{...}}`).
     - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
       int64 schema bounds as strings, `, ` between items.
     - An agent step (a request with tools): `{project, requestId: "agent/{root}/{ms}/{trajectory}/{2n+1}",

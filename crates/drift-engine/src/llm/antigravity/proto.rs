@@ -187,6 +187,21 @@ fn number_as_go<S: Serializer>(number: &serde_json::Number, int64: bool, seriali
     }
 }
 
+/// A small request body as Antigravity writes it: `fields` in the order given, each value with `, ` between items.
+pub(super) fn fields_in_order(fields: &[(&str, Value)]) -> Vec<u8> {
+    let written: Vec<String> = fields
+        .iter()
+        .map(|(name, value)| {
+            let mut out = Vec::new();
+            let mut serializer = serde_json::Serializer::with_formatter(&mut out, Spaced);
+            value.serialize(&mut serializer).expect("a JSON value serializes");
+            format!("{}:{}", Value::from(*name), String::from_utf8_lossy(&out))
+        })
+        .collect();
+
+    format!("{{{}}}", written.join(", ")).into_bytes()
+}
+
 /// Compact JSON with a space after each comma, as Antigravity's protojson output has.
 struct Spaced;
 
