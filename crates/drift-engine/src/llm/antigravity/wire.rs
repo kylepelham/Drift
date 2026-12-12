@@ -197,6 +197,14 @@ fn generation(request: &Request, model: &str, known: Option<&Backend>, agent: bo
         config.insert("maxOutputTokens".into(), json!(limit));
     }
     let listed = known.and_then(|known| known.thinking);
+    // Antigravity's own checkpoints (titles and the like) always think at its lowest level.
+    if !agent && listed.is_none() && request.reasoning.is_none() {
+        config.insert(
+            "thinkingConfig".into(),
+            json!({ "includeThoughts": true, "thinkingLevel": "LOW" }),
+        );
+        return Value::Object(config);
+    }
     if listed.is_some() || request.reasoning.is_some() || request.show_thinking {
         let level = listed
             .map(level_value)

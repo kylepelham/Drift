@@ -349,7 +349,11 @@ fn a_request_without_tools_such_as_a_title_goes_as_a_checkpoint() {
     assert_eq!(sent["requestType"], "checkpoint");
     assert!(sent["requestId"].as_str().unwrap().starts_with("checkpoint/"));
     assert_eq!(sent["model"], "claude-sonnet-4-5");
-    assert!(inner.get("tools").is_none() && inner.get("labels").is_none() && inner.get("generationConfig").is_none());
+    assert!(inner.get("tools").is_none() && inner.get("labels").is_none());
+    assert_eq!(
+        inner["generationConfig"],
+        json!({ "thinkingConfig": { "includeThoughts": true, "thinkingLevel": "LOW" } })
+    );
     assert_eq!(inner["systemInstruction"]["parts"][0]["text"], "sys");
     assert_eq!(inner["contents"][0]["parts"][0]["text"], "read main");
 }
@@ -747,6 +751,22 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     );
     let asked: Value = serde_json::from_str(&fake.seen("/v1internal:fetchAvailableModels").body).unwrap();
     assert_eq!(asked, json!({ "project": "proj-1" }));
+    let order: Vec<String> = fake.seen.lock().unwrap().iter().map(|seen| seen.path.clone()).collect();
+    assert_eq!(
+        order,
+        [
+            "/v1internal:loadCodeAssist",
+            "/v1internal:fetchUserInfo",
+            "/v1internal:listExperiments",
+            "/v1internal:fetchAvailableModels"
+        ],
+        "asked as Antigravity asks before its model list"
+    );
+    let experiments: Value = serde_json::from_str(&fake.seen("/v1internal:listExperiments").body).unwrap();
+    assert_eq!(
+        experiments,
+        json!({ "project": "proj-1", "metadata": { "updateChannel": "stable" } })
+    );
     assert!(
         !inventory
             .refresh_at(&reqwest::Client::new(), &base, &signed_in(Some("proj-1")), false)
@@ -795,4 +815,28 @@ fn untyped_and_null_schemas_still_name_a_type() {
             "nested": { "type": "OBJECT", "properties": { "deep": { "type": "STRING" } } },
         })
     );
+}
+
+#[tokio::test]
+async fn a_consumer_plan_names_its_track_when_it_asks_about_quota() {
+    let (fake, base) = fake(vec![("/v1internal:retrieveUserQuotaSummary", 200, "{}".into())]).await;
+
+    ask(
+        &reqwest::Client::new(),
+        &base,
+        "retrieveUserQuotaSummary",
+        &signed_in(Some("aicode-consumers")),
+    )
+    .await;
+    ask(
+        &reqwest::Client::new(),
+        &base,
+        "fetchAvailableModels",
+        &signed_in(Some("aicode-consumers")),
+    )
+    .await;
+
+    let seen = fake.seen.lock().unwrap();
+    assert_eq!(seen[0].headers["x-aicode-account-track"], "consumer");
+    assert!(seen[1].headers.get("x-aicode-account-track").is_none());
 }

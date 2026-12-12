@@ -2243,7 +2243,7 @@ code until he picks.
       arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
       (`antigravity/install.rs`: the release from `resources/app.asar`'s `package.json`, the build
       from the language server's `changelist {build} with baseline`, read once per run off the async
-      workers) when its build is newer than the pinned 2.38.0 and 1035709027, else the pinned pair.
+      workers) when its build is newer than the pinned 2.40.0 and 1042482837, else the pinned pair.
       The same release goes in `onboardUser`'s metadata. Token and profile requests say `Go-http-client/1.1`, forms sorted by key; profile
       is `oauth2/v2/userinfo`. reqwest still adds `Accept: */*`, which Antigravity does not send.
     - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
@@ -2260,13 +2260,20 @@ code until he picks.
       `<USER_REQUEST>` tags (Antigravity's per-turn local time is left out, as it would break the
       prompt cache); tool results go back with role `model`.
     - A request without tools, such as a title, goes as Antigravity's `checkpoint` requests do:
-      `requestId: "checkpoint/{uuid}"`, its own system prompt, no labels or output limit.
+      `requestId: "checkpoint/{uuid}"`, its own system prompt, no labels or output limit, and
+      thinking at `LOW` with thoughts included unless a level was asked for. (Antigravity 2.40 sends
+      every checkpoint to `gemini-3.5-flash-lite`; Drift keeps the model it picked.)
+    - Before each model list (at sign-in and hourly) Drift asks what Antigravity asks first:
+      `loadCodeAssist`, `fetchUserInfo` and `listExperiments` (`updateChannel: stable`). A quota
+      request for the consumer project carries `X-Aicode-Account-Track: consumer`.
     - Tool schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types,
       every schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds).
       Events arrive wrapped in `response`.
-    - Not copied: Antigravity's own calls around a turn (`fetchUserInfo`, `listExperiments`,
-      `writeTrajectoryAcls`, the AICode `fetchConfig` and the like), its title request on every
-      new conversation, and its agent prompt and tools, which Drift's own replace.
+    - Not copied: Antigravity's other calls around a turn (`writeTrajectoryAcls`,
+      `fetchAdminControls`, `cascadeNuxes`, `tokeninfo`, the AICode `fetchConfig` and the like), the
+      `<ADDITIONAL_METADATA>` local time and `<USER_SETTINGS_CHANGE>` notes in its user turns, its
+      title request on every new conversation, and its agent prompt and tools, which Drift's own
+      replace.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
     429 is not retried, as Google treats retry loops as abuse.

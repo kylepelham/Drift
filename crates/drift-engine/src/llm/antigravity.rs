@@ -38,6 +38,8 @@ const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 pub(crate) const ENDPOINT: &str = "https://daily-cloudcode-pa.googleapis.com";
 /// The project requests name when the account's own could not be found.
 const FALLBACK_PROJECT: &str = "rising-fact-p41fc";
+/// The shared project Google gives consumer plans (AI Pro and Ultra).
+const CONSUMER_PROJECT: &str = "aicode-consumers";
 const DEFAULT_EXPIRES_IN: i64 = 3600;
 const DEFAULT_TIER: &str = "free-tier";
 /// Setting a project up is a long-running operation polled this many times, this far apart.
@@ -203,7 +205,20 @@ pub async fn quota_summary(credential: &Credential) -> Option<Value> {
     ask(&client(), ENDPOINT, "retrieveUserQuotaSummary", credential).await
 }
 
+/// The model list, after the calls Antigravity makes before it asks for one; only the list's answer is read.
 async fn available_models_at(client: &reqwest::Client, base: &str, credential: &Credential) -> Option<Value> {
+    let Credential::OAuth { access, account, .. } = credential else {
+        return None;
+    };
+    let caller = Caller::new(client, base, access);
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    caller
+        .call("loadCodeAssist", &json!({ "metadata": { "ideType": "ANTIGRAVITY" } }))
+        .await;
+    caller.call("fetchUserInfo", &json!({ "project": project })).await;
+    let channel = json!({ "project": project, "metadata": { "updateChannel": "stable" } });
+    caller.call("listExperiments", &channel).await;
+
     ask(client, base, "fetchAvailableModels", credential).await
 }
 
@@ -212,9 +227,14 @@ async fn ask(client: &reqwest::Client, base: &str, method: &str, credential: &Cr
     let Credential::OAuth { access, account, .. } = credential else {
         return None;
     };
-    let body = json!({ "project": account.as_deref().unwrap_or(FALLBACK_PROJECT) });
-
-    Caller::new(client, base, access).call(method, &body).await
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let body = json!({ "project": project });
+    let caller = Caller::new(client, base, access);
+    // Antigravity names a consumer account's track when it asks about quota.
+    match (method, project) {
+        ("retrieveUserQuotaSummary", CONSUMER_PROJECT) => caller.call_tracked(method, &body, "consumer").await,
+        _ => caller.call(method, &body).await,
+    }
 }
 
 /// A new access token; the refresh token and project stay unless Google names new ones, and a sign-in
@@ -364,15 +384,22 @@ impl<'a> Caller<'a> {
 
     /// Posts to a Cloud Code method as Antigravity's language server does.
     async fn call(&self, method: &str, body: &Value) -> Option<Value> {
-        let request = self
-            .client
+        read_json(self.post(method, body).await.send().await.ok()?).await
+    }
+
+    /// `call`, naming the account's track as Antigravity does for quota.
+    async fn call_tracked(&self, method: &str, body: &Value, track: &str) -> Option<Value> {
+        let request = self.post(method, body).await.header("x-aicode-account-track", track);
+        read_json(request.send().await.ok()?).await
+    }
+
+    async fn post(&self, method: &str, body: &Value) -> reqwest::RequestBuilder {
+        self.client
             .post(format!("{}/v1internal:{method}", self.base))
             .header("user-agent", user_agent().await)
             .bearer_auth(self.access)
             .timeout(Duration::from_secs(30))
-            .json(body);
-
-        read_json(request.send().await.ok()?).await
+            .json(body)
     }
 }
 

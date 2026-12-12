@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::OnceCell;
 
-/// The pair sent when no installed Antigravity is newer; read from Antigravity 2.38's own files.
+/// The pair sent when no installed Antigravity is newer; read from Antigravity 2.40's own files.
 const PINNED: Version = Version {
-    release: std::borrow::Cow::Borrowed("2.38.0"),
-    build: 1_035_709_027,
+    release: std::borrow::Cow::Borrowed("2.40.0"),
+    build: 1_042_482_837,
 };
 /// The language server says which source change it was built from as `changelist {build} with baseline`.
 const CHANGELIST: &[u8] = b"changelist ";
