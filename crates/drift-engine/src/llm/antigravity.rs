@@ -15,6 +15,7 @@ use crate::llm::credentials::Profile;
 use crate::llm::openai::oauth::{encode, next_answer, random, respond};
 use crate::llm::{Credential, OAuthError};
 
+mod install;
 mod models;
 mod proto;
 mod wire;
@@ -45,10 +46,6 @@ const ONBOARD_WAIT: Duration = Duration::from_secs(5);
 /// The largest Cloud Code answer read (the model list is the biggest).
 const MAX_BODY: usize = 1024 * 1024;
 
-/// The Antigravity release Drift's requests name and the build number its language server reports with it (`cl=`),
-/// both read from an installed `resources/bin/language_server.exe`: only a real pair is ever sent.
-const RELEASE: &str = "2.38.0";
-const BUILD: u64 = 1_035_709_027;
 /// What Go's HTTP client calls itself, as Antigravity's token and profile requests go out.
 const GO_AGENT: &str = "Go-http-client/1.1";
 
@@ -330,7 +327,7 @@ fn default_tier(loaded: &Value) -> String {
 async fn onboard(caller: &Caller<'_>, tier: &str) -> Option<String> {
     let body = json!({
         "tier_id": tier,
-        "metadata": { "ide_type": "ANTIGRAVITY", "ide_version": RELEASE, "ide_name": "antigravity" },
+        "metadata": { "ide_type": "ANTIGRAVITY", "ide_version": install::current().await.release, "ide_name": "antigravity" },
     });
 
     for poll in 0..ONBOARD_POLLS {
@@ -370,7 +367,7 @@ impl<'a> Caller<'a> {
         let request = self
             .client
             .post(format!("{}/v1internal:{method}", self.base))
-            .header("user-agent", user_agent())
+            .header("user-agent", user_agent().await)
             .bearer_auth(self.access)
             .timeout(Duration::from_secs(30))
             .json(body);
@@ -395,7 +392,12 @@ async fn read_json(mut response: reqwest::Response) -> Option<Value> {
 }
 
 /// What Antigravity's language server calls itself, with this machine's OS and architecture in Go's names.
-pub(super) fn user_agent() -> String {
+/// Antigravity's own user agent, naming the newest release and build `install` knows.
+pub(super) async fn user_agent() -> String {
+    user_agent_for(install::current().await)
+}
+
+fn user_agent_for(version: &install::Version) -> String {
     let os = match std::env::consts::OS {
         "macos" => "darwin",
         os => os,
@@ -406,5 +408,6 @@ pub(super) fn user_agent() -> String {
         arch => arch,
     };
 
-    format!("antigravity/hub/{RELEASE} (aidev_client; os_type={os}; arch={arch}; cl={BUILD})")
+    let install::Version { release, build } = version;
+    format!("antigravity/hub/{release} (aidev_client; os_type={os}; arch={arch}; cl={build})")
 }

@@ -204,9 +204,9 @@ async fn signing_in_finds_the_email_and_sets_up_a_project_for_the_default_tier()
     assert_eq!(onboard["metadata"]["ide_type"], "ANTIGRAVITY");
     let loaded = fake.seen("/v1internal:loadCodeAssist");
     assert_eq!(loaded.headers["authorization"], "Bearer a1");
-    assert_eq!(loaded.headers["user-agent"], user_agent().as_str());
+    assert_eq!(loaded.headers["user-agent"], user_agent().await.as_str());
     let onboarded = fake.seen("/v1internal:onboardUser");
-    assert_eq!(onboarded.headers["user-agent"], user_agent().as_str());
+    assert_eq!(onboarded.headers["user-agent"], user_agent().await.as_str());
     assert!(onboarded.headers.get("x-goog-api-client").is_none());
 }
 
@@ -537,7 +537,10 @@ async fn the_model_list_names_each_level_s_enum_thinking_and_output_limit() {
 
 #[test]
 fn requests_name_the_release_and_build_with_this_machine_s_os_and_architecture() {
-    let agent = user_agent();
+    let agent = user_agent_for(&install::Version {
+        release: "2.38.0".into(),
+        build: 1_035_709_027,
+    });
 
     assert!(
         agent.starts_with("antigravity/hub/2.38.0 (aidev_client; os_type="),
@@ -606,7 +609,7 @@ async fn a_stream_is_read_from_inside_its_response_wrapper() {
     let sent = fake.seen("/v1internal:streamGenerateContent");
     assert_eq!(sent.headers["authorization"], "Bearer access");
     assert_eq!(sent.headers["content-type"], "application/json");
-    assert_eq!(sent.headers["user-agent"], user_agent().as_str());
+    assert_eq!(sent.headers["user-agent"], user_agent().await.as_str());
     assert!(sent.body.starts_with(r#"{"project":"proj-1", "#), "{}", sent.body);
     let body: Value = serde_json::from_str(&sent.body).unwrap();
     assert_eq!(

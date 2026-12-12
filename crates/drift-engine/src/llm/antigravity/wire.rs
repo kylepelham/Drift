@@ -69,7 +69,7 @@ pub(super) async fn stream_at(
     let body = envelope(request, project, crate::id::now_ms());
     let http = client
         .post(format!("{base}/v1internal:streamGenerateContent?alt=sse"))
-        .header("user-agent", super::user_agent())
+        .header("user-agent", super::user_agent().await)
         .bearer_auth(access)
         .header("content-type", "application/json")
         .body(super::proto::to_vec(&body));

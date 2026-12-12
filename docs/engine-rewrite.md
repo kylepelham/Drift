@@ -2240,9 +2240,11 @@ code until he picks.
     `AGY_CA_CERT` file, so no system certificate is needed):
     - HTTP/1.1 only, header names in Go's case, `Accept-Encoding: gzip` (Google gzips every answer
       but the event stream), `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
-      arch={GOARCH}; cl={build})` with the release and build pinned together in
-      `llm/antigravity.rs`, read from an installed `language_server.exe` (update both on a new
-      release). Token and profile requests say `Go-http-client/1.1`, forms sorted by key; profile
+      arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
+      (`antigravity/install.rs`: the release from `resources/app.asar`'s `package.json`, the build
+      from the language server's `changelist {build} with baseline`, read once per run off the async
+      workers) when its build is newer than the pinned 2.38.0 and 1035709027, else the pinned pair.
+      The same release goes in `onboardUser`'s metadata. Token and profile requests say `Go-http-client/1.1`, forms sorted by key; profile
       is `oauth2/v2/userinfo`. reqwest still adds `Accept: */*`, which Antigravity does not send.
     - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
       int64 schema bounds as strings, `, ` between items.
